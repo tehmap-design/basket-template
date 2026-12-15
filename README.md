@@ -21,7 +21,7 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Откройте адрес из терминала. Обычно это http://localhost:5173/basket-template/.
+Откройте адрес из терминала. Обычно это http://localhost:5173/.
 
 ## Сборка
 
@@ -38,7 +38,7 @@ npm.cmd run preview
 
 В **Settings → Pages → Build and deployment → Source** выбран **GitHub Actions**. Workflow `.github/workflows/deploy.yml` устанавливает зависимости, собирает проект и публикует папку `dist/` при каждом push в ветку `main`. Его также можно запустить вручную во вкладке **Actions** через **Run workflow**.
 
-В `vite.config.js` задан путь `/basket-template/`, чтобы JavaScript и CSS правильно загружались на GitHub Pages. Папки `node_modules/` и `dist/` не загружаются в репозиторий.
+В `vite.config.js` задан относительный путь `./`, чтобы JavaScript и CSS загружались и из подпапки на GitHub Pages, и из корня сайта на Vercel. Папки `node_modules/` и `dist/` не загружаются в репозиторий.
 
 Для навигации используется `HashRouter`: ссылки `#/about`, `#/products/mug` и `#/cart` работают при прямом открытии и обновлении страницы на статическом хостинге.
 
