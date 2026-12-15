@@ -4,7 +4,7 @@ import { HashRouter, Navigate, Route, Routes, useLocation, useMatch } from 'reac
 import SiteHeader from './components/ui/SiteHeader.jsx'
 import Alert from './components/ui/Alert.jsx'
 import ConfirmationDialog from './components/ui/ConfirmationDialog.jsx'
-import { products } from './products.js'
+import { useProducts } from './hooks/useProducts.js'
 import CatalogPage from './pages/CatalogPage.jsx'
 import CartPage from './pages/CartPage.jsx'
 import AboutPage from './pages/AboutPage.jsx'
@@ -19,12 +19,13 @@ function App() {
   const { pathname } = useLocation()
   const [pendingRemoval, setPendingRemoval] = useState(null)
   const [notification, setNotification] = useState(null)
+  const { products, status, error, reloadProducts } = useProducts()
   const cart = useCartStore(state => state.cart)
   const addProduct = useCartStore(state => state.addProduct)
   const decreaseProduct = useCartStore(state => state.decreaseProduct)
   const productRoute = useMatch('/products/:productId')
   const productName = products.find(product => product.id === productRoute?.params.productId)?.name
-  const quantity = Object.values(cart).reduce((sum, count) => sum + count, 0)
+  const quantity = products.reduce((sum, product) => sum + (cart[product.id] ?? 0), 0)
 
   useEffect(() => {
     const pageTitles = { '/': 'Товары для дома', '/cart': 'Корзина товаров', '/about': 'О магазине' }
@@ -61,14 +62,19 @@ function App() {
     setPendingRemoval(null)
   }
 
+  const productPageProps = {
+    products, status, error, onRetry: reloadProducts,
+    cart, onAdd: addToCart, onDecrease: requestDecrease,
+  }
+
   return (
     <>
       <SiteHeader cartQuantity={quantity} />
       <Routes>
-        <Route path="/" element={<CatalogPage cart={cart} onAdd={addToCart} onDecrease={requestDecrease} />} />
-        <Route path="/cart" element={<CartPage cart={cart} onAdd={addToCart} onDecrease={requestDecrease} />} />
+        <Route path="/" element={<CatalogPage {...productPageProps} />} />
+        <Route path="/cart" element={<CartPage {...productPageProps} />} />
         <Route path="/about" element={<AboutPage />} />
-        <Route path="/products/:productId" element={<ProductDetailsPage cart={cart} onAdd={addToCart} onDecrease={requestDecrease} />} />
+        <Route path="/products/:productId" element={<ProductDetailsPage {...productPageProps} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       {pendingRemoval && (

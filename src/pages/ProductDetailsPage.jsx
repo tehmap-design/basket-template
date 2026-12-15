@@ -1,20 +1,34 @@
 import React from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Stepper from '../components/ui/Stepper.jsx'
-import { products } from '../products.js'
+import ProductsStatus from '../components/ui/ProductsStatus.jsx'
 import { priceFormatter } from '../prices.js'
 import './product-details.css'
 
 /**
  * Показывает описание, характеристики и количество выбранного товара.
  * @param {object} props Свойства страницы.
+ * @param {Array<object>} props.products Товары из Firestore.
+ * @param {'loading' | 'ready' | 'error'} props.status Состояние загрузки.
+ * @param {string | null} props.error Сообщение об ошибке.
+ * @param {() => void} props.onRetry Повторяет загрузку.
  * @param {Record<string, number>} props.cart Количество товаров по идентификаторам.
  * @param {(id: string) => void} props.onAdd Добавляет единицу товара.
  * @param {(id: string) => void} props.onDecrease Уменьшает количество на единицу.
  * @returns {import('react').ReactElement} Страница товара.
  */
-export default function ProductDetailsPage({ cart, onAdd, onDecrease }) {
+export default function ProductDetailsPage({ products, status, error, onRetry, cart, onAdd, onDecrease }) {
   const { productId } = useParams()
+
+  if (status !== 'ready') {
+    return (
+      <main className="catalog details-page">
+        <Link className="details-back" to="/">← Все товары</Link>
+        <ProductsStatus status={status} error={error} onRetry={onRetry} />
+      </main>
+    )
+  }
+
   const product = products.find(item => item.id === productId)
 
   if (!product) {
@@ -36,7 +50,9 @@ export default function ProductDetailsPage({ cart, onAdd, onDecrease }) {
           <p>{product.details}</p>
           <div className="prices">
             <strong aria-label="Текущая цена">{priceFormatter.format(product.price)}</strong>
-            <del aria-label="Предыдущая цена">{priceFormatter.format(product.previousPrice)}</del>
+            {product.previousPrice > product.price && (
+              <del aria-label="Предыдущая цена">{priceFormatter.format(product.previousPrice)}</del>
+            )}
           </div>
           <Stepper
             productName={product.name}

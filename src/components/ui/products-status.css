@@ -1,0 +1,24 @@
+.products-status {
+  padding: clamp(20px, 4vw, 36px);
+  border: 1px solid #e8def1;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 8px 24px #43265e0b;
+}
+
+.products-status p { color: #63576d; line-height: 1.5; }
+
+.products-status button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #683aaa;
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.products-status button:hover { background: #542a90; }
+.products-status button:focus-visible { outline: 3px solid #8254bf; outline-offset: 3px; }
