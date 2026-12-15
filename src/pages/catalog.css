@@ -1,0 +1,107 @@
+:root {
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  color: #281e37;
+  background: #f7f3fc;
+  font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at top, #f1e5fc 0%, transparent 62%);
+  min-height: 100vh;
+}
+
+.catalog {
+  width: min(1200px, calc(100% - 48px));
+  margin-inline: auto;
+  padding-block: clamp(36px, 7vw, 88px);
+}
+
+h1 {
+  margin: 0 0 32px;
+  font-size: clamp(2rem, 5vw, 3.75rem);
+  letter-spacing: -.055em;
+  line-height: 1.08;
+}
+
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 20px;
+}
+
+.product-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #e8def1;
+  border-radius: 22px;
+  background: white;
+  box-shadow: 0 8px 24px #43265e0b;
+}
+
+.product-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #ece5f2;
+}
+
+.product-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 18px;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.08rem;
+  line-height: 1.3;
+}
+
+.product-body p {
+  margin: 7px 0 17px;
+  color: #63576d;
+  font-size: .9rem;
+  line-height: 1.5;
+}
+
+.prices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin-block: auto 14px;
+}
+
+.prices strong { font-size: 1.22rem; }
+.prices del { color: #6d6277; font-size: .9rem; }
+
+.product-body button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: #683aaa;
+  color: white;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.product-body button:hover { background: #542a90; }
+.product-body button:focus-visible { outline: 3px solid #8254bf; outline-offset: 3px; }
+.product-body button span:last-child { font-size: 1.25rem; line-height: 1; }
+
+@media (max-width: 520px) {
+  .catalog { width: calc(100% - 32px); }
+  .product-grid { gap: 16px; }
+}
