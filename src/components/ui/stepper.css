@@ -1,0 +1,29 @@
+.quantity-stepper {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 3px;
+  border: 1px solid #e8def1;
+  border-radius: 12px;
+  background: #f7f3fc;
+}
+
+.quantity-stepper button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #683aaa;
+  color: white;
+  font: inherit;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.quantity-stepper button:hover:not(:disabled) { background: #542a90; }
+.quantity-stepper button:focus-visible { outline: 3px solid #8254bf; outline-offset: 2px; }
+.quantity-stepper button:disabled { background: #ece5f2; color: #6d6277; cursor: default; }
+.quantity-stepper output { min-width: 2ch; text-align: center; font-weight: 650; }

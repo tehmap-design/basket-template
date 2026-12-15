@@ -1,10 +1,8 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
+import Stepper from './Stepper.jsx'
 
-const priceFormatter = new Intl.NumberFormat('ru-RU', {
-  style: 'currency',
-  currency: 'RUB',
-  maximumFractionDigits: 0,
-})
+import { priceFormatter } from '../../prices.js'
 
 /**
  * @typedef {object} Product
@@ -17,31 +15,32 @@ const priceFormatter = new Intl.NumberFormat('ru-RU', {
  */
 
 /**
- * Показывает товар, его цены и кнопку добавления в корзину.
+ * Показывает товар, его цены и счётчик количества.
  *
  * @param {object} props Свойства карточки.
  * @param {Product} props.product Данные товара.
  * @param {number} props.quantity Количество единиц товара в корзине.
  * @param {() => void} props.onAdd Добавляет одну единицу товара.
+ * @param {() => void} props.onDecrease Уменьшает количество на единицу.
  * @returns {import('react').ReactElement} Карточка товара.
  */
-export default function ProductCard({ product, quantity, onAdd }) {
+export default function ProductCard({ product, quantity, onAdd, onDecrease }) {
   return (
     <article className="product-card">
       <img className="product-image" src={product.image} alt={product.name} />
       <div className="product-body">
-        <h2>{product.name}</h2>
+        <h2><Link className="product-details-link" to={`/products/${product.id}`}>{product.name}</Link></h2>
         <p>{product.description}</p>
         <div className="prices">
           <strong aria-label="Текущая цена">{priceFormatter.format(product.price)}</strong>
           <del aria-label="Предыдущая цена">{priceFormatter.format(product.previousPrice)}</del>
         </div>
-        <button type="button" onClick={onAdd} aria-label={`Добавить в корзину: ${product.name}`}>
-          <span aria-live="polite">
-            {quantity ? `В корзине · ${quantity}` : 'В корзину'}
-          </span>
-          <span aria-hidden="true">+</span>
-        </button>
+        <Stepper
+          productName={product.name}
+          quantity={quantity}
+          onAdd={onAdd}
+          onDecrease={onDecrease}
+        />
       </div>
     </article>
   )

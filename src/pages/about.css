@@ -1,0 +1,27 @@
+.about-page { max-width: 760px; }
+
+.about-card {
+  padding: clamp(18px, 4vw, 36px);
+  border: 1px solid #e8def1;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 8px 24px #43265e0b;
+}
+
+.about-card p { margin: 12px 0; color: #63576d; line-height: 1.5; }
+
+.about-catalog-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: #683aaa;
+  color: #fff;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.about-catalog-link:hover { background: #542a90; }
+.about-catalog-link:focus-visible { outline: 3px solid #8254bf; outline-offset: 2px; }

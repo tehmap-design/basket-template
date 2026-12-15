@@ -1,0 +1,39 @@
+.action-alert {
+  --alert-accent: #683aaa;
+  --alert-icon-bg: #f5eefc;
+  position: fixed;
+  z-index: 10;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  width: min(340px, calc(100% - 32px));
+  padding: 14px 16px;
+  border: 1px solid #e8def1;
+  border-left: 5px solid var(--alert-accent);
+  border-radius: 12px;
+  background: white;
+  color: #281e37;
+  box-shadow: 0 8px 28px #43265e26;
+  overflow-wrap: anywhere;
+}
+
+.action-alert--info { --alert-accent: #1e60a8; --alert-icon-bg: #eaf3ff; }
+.action-alert--warning { --alert-accent: #8a5700; --alert-icon-bg: #fff3da; }
+.action-alert--error { --alert-accent: #b42338; --alert-icon-bg: #ffeef0; }
+.action-alert--success { --alert-accent: #23734d; --alert-icon-bg: #e8f7ef; }
+
+.action-alert-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--alert-icon-bg);
+  color: var(--alert-accent);
+  font-weight: 700;
+}
+
+.action-alert p { margin: 4px 0 0; color: #63576d; }

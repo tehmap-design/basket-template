@@ -1,0 +1,38 @@
+.confirmation-dialog {
+  box-sizing: border-box;
+  width: min(420px, calc(100% - 32px));
+  padding: clamp(18px, 5vw, 26px);
+  border: 1px solid #e8def1;
+  border-radius: 22px;
+  background: white;
+  color: #281e37;
+  box-shadow: 0 16px 48px #43265e33;
+}
+
+.confirmation-dialog::backdrop { background: #281e3780; }
+.confirmation-dialog h2 { font-size: 1.3rem; }
+.confirmation-dialog p { margin: 10px 0 20px; color: #63576d; overflow-wrap: anywhere; }
+
+.confirmation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.confirmation-actions button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #f5eefc;
+  color: #542a90;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.confirmation-actions button:hover { background: #ede1fa; }
+.confirmation-actions .confirmation-primary { color: white; background: #683aaa; }
+.confirmation-actions .confirmation-primary:hover { background: #542a90; }
+.confirmation-actions button:focus-visible { outline: 3px solid #8254bf; outline-offset: 2px; }

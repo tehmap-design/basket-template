@@ -81,26 +81,6 @@ h2 {
 .prices strong { font-size: 1.22rem; }
 .prices del { color: #6d6277; font-size: .9rem; }
 
-.product-body button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 44px;
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 12px;
-  background: #683aaa;
-  color: white;
-  font: inherit;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.product-body button:hover { background: #542a90; }
-.product-body button:focus-visible { outline: 3px solid #8254bf; outline-offset: 3px; }
-.product-body button span:last-child { font-size: 1.25rem; line-height: 1; }
-
 @media (max-width: 520px) {
   .catalog { width: calc(100% - 32px); }
   .product-grid { gap: 16px; }
