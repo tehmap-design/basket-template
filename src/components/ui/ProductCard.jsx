@@ -10,7 +10,7 @@ import { priceFormatter } from '../../prices.js'
  * @property {string} name Название товара.
  * @property {string} description Краткое описание товара.
  * @property {number} price Текущая цена в рублях.
- * @property {number} previousPrice Предыдущая цена в рублях.
+ * @property {number} [previousPrice] Предыдущая цена в рублях.
  * @property {string} image URL фотографии товара.
  */
 
@@ -33,7 +33,9 @@ export default function ProductCard({ product, quantity, onAdd, onDecrease }) {
         <p>{product.description}</p>
         <div className="prices">
           <strong aria-label="Текущая цена">{priceFormatter.format(product.price)}</strong>
-          <del aria-label="Предыдущая цена">{priceFormatter.format(product.previousPrice)}</del>
+          {product.previousPrice > product.price && (
+            <del aria-label="Предыдущая цена">{priceFormatter.format(product.previousPrice)}</del>
+          )}
         </div>
         <Stepper
           productName={product.name}

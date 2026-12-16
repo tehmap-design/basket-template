@@ -1,0 +1,21 @@
+rules_version = '2';
+
+// Prototype rules for the public product catalog.
+// Collection: products; document ID: the product's stable string ID.
+// Public fields: id, name, description, image, details, care (strings),
+// price and previousPrice (numbers), specifications (map of public strings).
+// This collection must contain public catalog information only.
+// Client writes are disabled; the separate Admin SDK importer uses IAM.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if false;
+    }
+
+    // Other collections and product subcollections are not exposed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
