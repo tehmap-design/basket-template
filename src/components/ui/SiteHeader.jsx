@@ -1,5 +1,6 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { NavLink } from 'react-router-dom'
+import AuthModal from './AuthModal.jsx'
 import './site-header.css'
 
 const menuItems = [
@@ -8,12 +9,14 @@ const menuItems = [
 ]
 
 /**
- * Показывает меню сайта и общее количество товаров в корзине.
+ * Показывает меню, кнопки входа и регистрации и количество товаров в корзине.
  * @param {object} props Свойства шапки.
  * @param {number} props.cartQuantity Общее количество единиц в корзине.
  * @returns {import('react').ReactElement} Шапка сайта.
  */
 export default function SiteHeader({ cartQuantity }) {
+  const [authMode, setAuthMode] = useState(null)
+
   return (
     <header className="site-header">
       <div className="site-header-inner">
@@ -23,15 +26,34 @@ export default function SiteHeader({ cartQuantity }) {
           ))}
         </nav>
 
-        <NavLink
-          className="header-cart"
-          to="/cart"
-          aria-label={`Корзина. Количество товаров: ${cartQuantity}`}
-        >
-          <span className="header-cart-icon" aria-hidden="true">&#128722;</span>
-          <span className="header-cart-count" aria-hidden="true">{cartQuantity}</span>
-        </NavLink>
+        <div className="header-actions">
+          <button
+            className="header-auth-button"
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setAuthMode('sign-in')}
+          >
+            sign in
+          </button>
+          <button
+            className="header-auth-button header-auth-primary"
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setAuthMode('sign-up')}
+          >
+            sign up
+          </button>
+          <NavLink
+            className="header-cart"
+            to="/cart"
+            aria-label={`Корзина. Количество товаров: ${cartQuantity}`}
+          >
+            <span className="header-cart-icon" aria-hidden="true">&#128722;</span>
+            <span className="header-cart-count" aria-hidden="true">{cartQuantity}</span>
+          </NavLink>
+        </div>
       </div>
+      {authMode && <AuthModal mode={authMode} onClose={() => setAuthMode(null)} />}
     </header>
   )
 }

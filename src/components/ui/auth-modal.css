@@ -1,0 +1,72 @@
+.auth-modal {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(20px, 5vw, 28px);
+  overflow-y: auto;
+  border: 1px solid #e8def1;
+  border-radius: 22px;
+  background: #fff;
+  color: #281e37;
+  box-shadow: 0 16px 48px #43265e33;
+}
+
+.auth-modal::backdrop { background: #281e3780; }
+.auth-modal h2 { margin: 0; padding-right: 48px; font-size: 1.3rem; }
+
+.auth-modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 12px;
+  background: #f5eefc;
+  color: #542a90;
+  cursor: pointer;
+}
+
+.auth-modal-description { margin: 12px 0 24px; color: #63576d; line-height: 1.5; }
+.auth-modal-form { display: grid; gap: 18px; }
+.auth-modal-field { display: grid; gap: 8px; }
+.auth-modal-field label { font-size: .9rem; font-weight: 650; }
+
+.auth-modal-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid #d5c6e4;
+  border-radius: 10px;
+  background: #fff;
+  color: #281e37;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.auth-modal-field input::placeholder { color: #796d85; }
+.auth-modal-notice { margin: 0; color: #63576d; font-size: .875rem; line-height: 1.5; }
+.auth-modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+.auth-modal-actions button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 650;
+}
+
+.auth-modal-cancel { background: #f5eefc; color: #542a90; cursor: pointer; }
+.auth-modal-cancel:hover,
+.auth-modal-close:hover { background: #ede1fa; }
+.auth-modal-submit { background: #683aaa; color: #fff; }
+.auth-modal-submit:disabled { opacity: .5; cursor: not-allowed; }
+
+.auth-modal button:focus-visible,
+.auth-modal input:focus-visible { outline: 3px solid #8254bf; outline-offset: 2px; }
