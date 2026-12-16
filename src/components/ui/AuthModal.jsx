@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useRef } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
+import { validateAuthForm } from '../../utils/authValidation.js'
 import './auth-modal.css'
 
 /**
@@ -11,9 +12,25 @@ import './auth-modal.css'
 export default function AuthModal({ mode, onClose }) {
   const id = useId()
   const dialogRef = useRef(null)
-  const emailRef = useRef(null)
+  const firstFieldRef = useRef(null)
   const isSignUp = mode === 'sign-up'
   const title = isSignUp ? 'Регистрация' : 'Вход'
+  const [values, setValues] = useState({ name: '', phone: '', email: '', password: '', confirmPassword: '' })
+  const [touched, setTouched] = useState({})
+  const [checked, setChecked] = useState(false)
+  const [result, setResult] = useState(null)
+  const { errors, normalizedValues } = validateAuthForm(values, mode)
+  const fields = [
+    ...(isSignUp ? [
+      { name: 'name', label: 'Имя', type: 'text', autoComplete: 'name', placeholder: 'Как к вам обращаться', help: 'До 80 символов. Буквы, пробелы, дефис или апостроф.' },
+      { name: 'phone', label: 'Телефон', type: 'tel', autoComplete: 'tel', placeholder: '+7 (999) 123-45-67', help: 'Номер с кодом страны. Для России можно начать с 8.' },
+    ] : []),
+    { name: 'email', label: 'Электронная почта', type: 'email', autoComplete: 'email', placeholder: 'you@example.com', wide: true },
+    { name: 'password', label: 'Пароль', type: 'password', autoComplete: isSignUp ? 'new-password' : 'current-password', placeholder: isSignUp ? 'Придумайте пароль' : 'Введите пароль', help: isSignUp ? 'От 8 до 128 символов. Можно использовать пробелы внутри пароля.' : null },
+    ...(isSignUp ? [
+      { name: 'confirmPassword', label: 'Подтверждение пароля', type: 'password', autoComplete: 'new-password', placeholder: 'Повторите пароль' },
+    ] : []),
+  ]
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -21,7 +38,7 @@ export default function AuthModal({ mode, onClose }) {
     const previousOverflow = document.body.style.overflow
 
     dialog.showModal()
-    emailRef.current.focus()
+    firstFieldRef.current.focus()
     document.body.style.overflow = 'hidden'
 
     return () => {
@@ -30,6 +47,29 @@ export default function AuthModal({ mode, onClose }) {
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
     }
   }, [])
+
+  function changeField(event) {
+    const { name, value } = event.target
+    setValues(current => ({ ...current, [name]: value }))
+    setResult(null)
+  }
+
+  function checkForm(event) {
+    event.preventDefault()
+    setChecked(true)
+    const firstInvalid = fields.find(field => errors[field.name])
+
+    if (firstInvalid) {
+      setResult('invalid')
+      const control = event.currentTarget.elements.namedItem(firstInvalid.name)
+      // Дожидаемся появления aria-describedby и текста ошибки в DOM.
+      window.requestAnimationFrame(() => { if (control.isConnected) control.focus() })
+      return
+    }
+
+    setValues(normalizedValues)
+    setResult('valid')
+  }
 
   function closeWithKeyboard(event) {
     event.preventDefault()
@@ -62,7 +102,7 @@ export default function AuthModal({ mode, onClose }) {
   return (
     <dialog
       ref={dialogRef}
-      className="auth-modal"
+      className={`auth-modal${isSignUp ? ' auth-modal-sign-up' : ''}`}
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-description ${id}-notice`}
       onCancel={closeWithKeyboard}
@@ -76,40 +116,53 @@ export default function AuthModal({ mode, onClose }) {
       </button>
       <h2 id={`${id}-title`}>{title}</h2>
       <p className="auth-modal-description" id={`${id}-description`}>
-        Укажите электронную почту и пароль.
+        {isSignUp ? 'Заполните данные для регистрации.' : 'Укажите электронную почту и пароль.'}
       </p>
-      <form className="auth-modal-form" onSubmit={event => event.preventDefault()}>
-        <div className="auth-modal-field">
-          <label htmlFor={`${id}-email`}>Электронная почта</label>
-          <input
-            ref={emailRef}
-            id={`${id}-email`}
-            type="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-          />
-        </div>
-        <div className="auth-modal-field">
-          <label htmlFor={`${id}-password`}>Пароль</label>
-          <input
-            id={`${id}-password`}
-            type="password"
-            autoComplete={isSignUp ? 'new-password' : 'current-password'}
-            placeholder={isSignUp ? 'Придумайте пароль' : 'Введите пароль'}
-            required
-          />
-        </div>
+      <form className="auth-modal-form" noValidate onSubmit={checkForm}>
+        {fields.map((field, index) => {
+          const error = (checked || touched[field.name]) ? errors[field.name] : null
+          const describedBy = [field.help && `${id}-${field.name}-help`, error && `${id}-${field.name}-error`]
+            .filter(Boolean).join(' ') || undefined
+
+          return (
+            <div className={`auth-modal-field${field.wide ? ' auth-modal-field-wide' : ''}`} key={field.name}>
+              <label htmlFor={`${id}-${field.name}`}>{field.label}</label>
+              <input
+                ref={index === 0 ? firstFieldRef : undefined}
+                id={`${id}-${field.name}`}
+                name={field.name}
+                type={field.type}
+                autoComplete={field.autoComplete}
+                inputMode={field.type === 'tel' ? 'tel' : undefined}
+                placeholder={field.placeholder}
+                autoCapitalize={field.name === 'name' ? 'words' : 'none'}
+                spellCheck={false}
+                value={values[field.name]}
+                onChange={changeField}
+                onBlur={() => setTouched(current => ({ ...current, [field.name]: true }))}
+                aria-invalid={Boolean(error) || undefined}
+                aria-describedby={describedBy}
+                required
+              />
+              {field.help && <p className="auth-modal-help" id={`${id}-${field.name}-help`}>{field.help}</p>}
+              {error && <p className="auth-modal-error" id={`${id}-${field.name}-error`}>{error}</p>}
+            </div>
+          )
+        })}
+        {result && (
+          <p
+            className={`auth-modal-feedback ${result === 'valid' ? 'auth-modal-feedback-success' : 'auth-modal-error'}`}
+            role="status"
+          >
+            {result === 'valid' ? 'Все поля заполнены корректно. Данные не отправлены.' : 'Проверьте выделенные поля.'}
+          </p>
+        )}
         <p className="auth-modal-notice" id={`${id}-notice`}>
-          Вход и регистрация скоро будут доступны.
+          Данные из этой формы пока не отправляются.
         </p>
         <div className="auth-modal-actions">
           <button className="auth-modal-cancel" type="button" onClick={onClose}>Отмена</button>
-          <button className="auth-modal-submit" type="submit" disabled>
-            {isSignUp ? 'Зарегистрироваться' : 'Войти'}
-          </button>
+          <button className="auth-modal-submit" type="submit">Проверить данные</button>
         </div>
       </form>
     </dialog>

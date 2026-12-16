@@ -12,6 +12,7 @@
 }
 
 .auth-modal::backdrop { background: #281e3780; }
+.auth-modal-sign-up { width: min(560px, calc(100% - 32px)); }
 .auth-modal h2 { margin: 0; padding-right: 48px; font-size: 1.3rem; }
 
 .auth-modal-close {
@@ -32,7 +33,9 @@
 
 .auth-modal-description { margin: 12px 0 24px; color: #63576d; line-height: 1.5; }
 .auth-modal-form { display: grid; gap: 18px; }
-.auth-modal-field { display: grid; gap: 8px; }
+.auth-modal-sign-up .auth-modal-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
+.auth-modal-field { display: grid; align-content: start; gap: 8px; }
+.auth-modal-field-wide { grid-column: 1 / -1; }
 .auth-modal-field label { font-size: .9rem; font-weight: 650; }
 
 .auth-modal-field input {
@@ -50,8 +53,13 @@
 }
 
 .auth-modal-field input::placeholder { color: #796d85; }
-.auth-modal-notice { margin: 0; color: #63576d; font-size: .875rem; line-height: 1.5; }
-.auth-modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.auth-modal-field input[aria-invalid="true"] { border-color: #b42338; background: #fff9fa; }
+.auth-modal-help { margin: 0; color: #63576d; font-size: .8rem; line-height: 1.45; }
+.auth-modal-error { margin: 0; color: #a11b31; font-size: .85rem; line-height: 1.45; }
+.auth-modal-feedback { grid-column: 1 / -1; margin: 0; padding: 12px; border: 1px solid currentColor; border-radius: 10px; }
+.auth-modal-feedback-success { color: #276241; background: #f0faf4; font-size: .875rem; line-height: 1.5; }
+.auth-modal-notice { grid-column: 1 / -1; margin: 0; color: #63576d; font-size: .875rem; line-height: 1.5; }
+.auth-modal-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 .auth-modal-actions button {
   min-height: 44px;
@@ -65,8 +73,12 @@
 .auth-modal-cancel { background: #f5eefc; color: #542a90; cursor: pointer; }
 .auth-modal-cancel:hover,
 .auth-modal-close:hover { background: #ede1fa; }
-.auth-modal-submit { background: #683aaa; color: #fff; }
-.auth-modal-submit:disabled { opacity: .5; cursor: not-allowed; }
+.auth-modal-submit { background: #683aaa; color: #fff; cursor: pointer; }
+.auth-modal-submit:hover { background: #542a90; }
 
 .auth-modal button:focus-visible,
 .auth-modal input:focus-visible { outline: 3px solid #8254bf; outline-offset: 2px; }
+
+@media (max-width: 520px) {
+  .auth-modal-sign-up .auth-modal-form { grid-template-columns: minmax(0, 1fr); }
+}
