@@ -7,9 +7,10 @@ import './auth-modal.css'
  * @param {object} props Свойства окна.
  * @param {'sign-in' | 'sign-up'} props.mode Режим формы.
  * @param {() => void} props.onClose Закрывает окно.
+ * @param {() => void} props.onRegistrationSuccess Завершает демонстрационную регистрацию без передачи данных.
  * @returns {import('react').ReactElement} Модальное окно с формой.
  */
-export default function AuthModal({ mode, onClose }) {
+export default function AuthModal({ mode, onClose, onRegistrationSuccess }) {
   const id = useId()
   const dialogRef = useRef(null)
   const firstFieldRef = useRef(null)
@@ -68,6 +69,10 @@ export default function AuthModal({ mode, onClose }) {
     }
 
     setValues(normalizedValues)
+    if (isSignUp) {
+      onRegistrationSuccess()
+      return
+    }
     setResult('valid')
   }
 
@@ -161,11 +166,13 @@ export default function AuthModal({ mode, onClose }) {
           </p>
         )}
         <p className="auth-modal-notice" id={`${id}-notice`}>
-          Данные из этой формы пока не отправляются.
+          {isSignUp ? 'Демонстрационная регистрация: данные не отправляются в Firebase.' : 'Данные из этой формы пока не отправляются.'}
         </p>
         <div className="auth-modal-actions">
           <button className="auth-modal-cancel" type="button" onClick={onClose}>Отмена</button>
-          <button className="auth-modal-submit" type="submit">Проверить данные</button>
+          <button className="auth-modal-submit" type="submit">
+            {isSignUp ? 'Зарегистрироваться' : 'Проверить данные'}
+          </button>
         </div>
       </form>
     </dialog>

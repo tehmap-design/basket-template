@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import AuthModal from './AuthModal.jsx'
 import './site-header.css'
@@ -16,6 +16,15 @@ const menuItems = [
  */
 export default function SiteHeader({ cartQuantity }) {
   const [authMode, setAuthMode] = useState(null)
+  const [demoRegistered, setDemoRegistered] = useState(false)
+  const logoutRef = useRef(null)
+
+  function completeDemoRegistration() {
+    console.info('[auth:demo] Демонстрационная регистрация прошла успешно. Данные в Firebase не отправлялись.')
+    setDemoRegistered(true)
+    setAuthMode(null)
+    window.requestAnimationFrame(() => logoutRef.current?.focus())
+  }
 
   return (
     <header className="site-header">
@@ -27,22 +36,34 @@ export default function SiteHeader({ cartQuantity }) {
         </nav>
 
         <div className="header-actions">
-          <button
-            className="header-auth-button"
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => setAuthMode('sign-in')}
-          >
-            Войти
-          </button>
-          <button
-            className="header-auth-button header-auth-primary"
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => setAuthMode('sign-up')}
-          >
-            Зарегистрироваться
-          </button>
+          {demoRegistered ? (
+            <button
+              ref={logoutRef}
+              className="header-auth-button header-auth-primary header-logout"
+              type="button"
+            >
+              logout
+            </button>
+          ) : (
+            <>
+              <button
+                className="header-auth-button"
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setAuthMode('sign-in')}
+              >
+                Войти
+              </button>
+              <button
+                className="header-auth-button header-auth-primary"
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setAuthMode('sign-up')}
+              >
+                Зарегистрироваться
+              </button>
+            </>
+          )}
           <NavLink
             className="header-cart"
             to="/cart"
@@ -53,7 +74,13 @@ export default function SiteHeader({ cartQuantity }) {
           </NavLink>
         </div>
       </div>
-      {authMode && <AuthModal mode={authMode} onClose={() => setAuthMode(null)} />}
+      {authMode && (
+        <AuthModal
+          mode={authMode}
+          onClose={() => setAuthMode(null)}
+          onRegistrationSuccess={completeDemoRegistration}
+        />
+      )}
     </header>
   )
 }

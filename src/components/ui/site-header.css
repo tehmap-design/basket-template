@@ -96,6 +96,7 @@
   .header-actions { display: contents; }
   .header-auth-button { grid-column: 1; grid-row: 2; }
   .header-auth-primary { grid-column: 2 / 4; }
+  .header-actions .header-logout { grid-column: 1 / -1; }
   .header-actions .header-cart { grid-column: 3; grid-row: 1; }
 }
 
