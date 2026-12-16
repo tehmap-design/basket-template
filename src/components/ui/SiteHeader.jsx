@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import AuthModal from './AuthModal.jsx'
+import { useAuthStore } from '../../store/authStore.js'
 import './site-header.css'
 
 const menuItems = [
@@ -16,12 +17,13 @@ const menuItems = [
  */
 export default function SiteHeader({ cartQuantity }) {
   const [authMode, setAuthMode] = useState(null)
-  const [demoRegistered, setDemoRegistered] = useState(false)
+  const demoRegistered = useAuthStore(state => state.demoRegistered)
+  const completeDemoRegistration = useAuthStore(state => state.completeDemoRegistration)
   const logoutRef = useRef(null)
 
-  function completeDemoRegistration() {
-    console.info('[auth:demo] Демонстрационная регистрация прошла успешно. Данные в Firebase не отправлялись.')
-    setDemoRegistered(true)
+  function handleRegistrationSuccess() {
+    // Хранилище управляет деморегистрацией; здесь остаются закрытие окна и перевод фокуса.
+    completeDemoRegistration()
     setAuthMode(null)
     window.requestAnimationFrame(() => logoutRef.current?.focus())
   }
@@ -78,7 +80,7 @@ export default function SiteHeader({ cartQuantity }) {
         <AuthModal
           mode={authMode}
           onClose={() => setAuthMode(null)}
-          onRegistrationSuccess={completeDemoRegistration}
+          onRegistrationSuccess={handleRegistrationSuccess}
         />
       )}
     </header>

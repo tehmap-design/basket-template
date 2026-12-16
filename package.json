@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/utils/authValidation.test.js",
+    "test": "node --test src/utils/authValidation.test.js src/store/authStore.test.js",
     "upload:products": "node --env-file-if-exists=.env --env-file-if-exists=.env.local src/uploadProducts.js",
     "upload:products:admin": "node --env-file-if-exists=.env --env-file-if-exists=.env.local src/uploadProductsAdmin.js"
   },
