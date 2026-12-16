@@ -5,19 +5,21 @@ import { createJSONStorage, persist } from 'zustand/middleware'
  * @typedef {object} AuthState
  * @property {boolean} demoRegistered Завершена ли демонстрационная регистрация.
  * @property {() => void} completeDemoRegistration Завершает деморегистрацию без передачи данных.
+ * @property {() => void} logout Возвращает демонстрационный интерфейс в гостевой режим.
  */
 
 const AUTH_STORAGE_KEY = 'basket-template-demo-auth'
 const AUTH_STORAGE_VERSION = 1
 const INITIAL_AUTH_STATE = Object.freeze({ demoRegistered: false })
 const REGISTRATION_SUCCESS_MESSAGE = '[auth:demo] Демонстрационная регистрация прошла успешно. Данные в Firebase не отправлялись.'
+const LOGOUT_SUCCESS_MESSAGE = '[auth:demo] Выход из демонстрационного режима выполнен.'
 
 /**
  * Создаёт состояние и действия демонстрационного сценария.
  * Имя, почта, телефон и пароли не передаются в store и не сохраняются здесь.
  * @param {(partial: Partial<AuthState>) => void} set Обновляет состояние.
  * @param {() => AuthState} get Возвращает текущее состояние.
- * @returns {AuthState} Начальное состояние и действие регистрации.
+ * @returns {AuthState} Начальное состояние и действия демонстрационной сессии.
  */
 function createAuthState(set, get) {
   return {
@@ -29,6 +31,16 @@ function createAuthState(set, get) {
 
       set({ demoRegistered: true })
       console.info(REGISTRATION_SUCCESS_MESSAGE)
+    },
+
+    /** Завершает демосессию; повторный выход не меняет хранилище и не дублирует лог. */
+    logout: () => {
+      if (get().demoRegistered !== true) return
+
+      // Обычное объединение сбрасывает флаг и сохраняет методы store.
+      // Меняется только этот store: корзина и другие ключи localStorage не затрагиваются.
+      set(INITIAL_AUTH_STATE)
+      console.info(LOGOUT_SUCCESS_MESSAGE)
     },
   }
 }

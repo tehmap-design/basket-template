@@ -3,6 +3,7 @@ import test from 'node:test'
 
 const storageKey = 'basket-template-demo-auth'
 const successMessage = '[auth:demo] Демонстрационная регистрация прошла успешно. Данные в Firebase не отправлялись.'
+const logoutMessage = '[auth:demo] Выход из демонстрационного режима выполнен.'
 let moduleNumber = 0
 
 function memoryStorage(initialValue = null) {
@@ -47,6 +48,7 @@ test('демостатус изначально выключен и не сох�
     const store = await loadStore()
     assert.equal(store.getState().demoRegistered, false)
     assert.equal(typeof store.getState().completeDemoRegistration, 'function')
+    assert.equal(typeof store.getState().logout, 'function')
     assert.equal(storage.getItem(storageKey), null)
     assert.equal(storage.writes, 0)
     assert.deepEqual(messages, [])
@@ -79,7 +81,7 @@ test('действие сохраняет один флаг версии 1 и н
   })
 })
 
-test('новый экземпляр store восстанавливает logout после обновления без нового лога', async () => {
+test('новый экземпляр store восстанавливает демосессию после обновления без нового лога', async () => {
   const storage = memoryStorage()
   await withStorage(storage, async messages => {
     const original = await loadStore()
@@ -100,6 +102,7 @@ test('из недоверенного хранилища не восстанав
     state: {
       demoRegistered: true,
       completeDemoRegistration: 'подменённое действие',
+      logout: 'подменённый выход',
       role: 'admin',
       unexpectedField: 'не переносить в состояние',
     },
@@ -111,22 +114,27 @@ test('из недоверенного хранилища не восстанав
     const state = store.getState()
     assert.equal(state.demoRegistered, true)
     assert.equal(typeof state.completeDemoRegistration, 'function')
-    assert.deepEqual(Object.keys(state).sort(), ['completeDemoRegistration', 'demoRegistered'])
+    assert.equal(typeof state.logout, 'function')
+    assert.deepEqual(Object.keys(state).sort(), ['completeDemoRegistration', 'demoRegistered', 'logout'])
     state.completeDemoRegistration()
     assert.deepEqual(messages, [])
     assert.equal(storage.writes, 0)
+    state.logout()
+    assert.equal(store.getState().demoRegistered, false)
+    assert.deepEqual(messages, [[logoutMessage]])
   })
 })
 
 test('строковые и другие truthy значения флага не считаются регистрацией', async () => {
   for (const demoRegistered of ['false', 'true', 1, {}, [], null, false]) {
     const storage = memoryStorage(JSON.stringify({
-      state: { demoRegistered, completeDemoRegistration: null }, version: 1,
+      state: { demoRegistered, completeDemoRegistration: null, logout: null }, version: 1,
     }))
     await withStorage(storage, async messages => {
       const store = await loadStore()
       assert.equal(store.getState().demoRegistered, false)
       assert.equal(typeof store.getState().completeDemoRegistration, 'function')
+      assert.equal(typeof store.getState().logout, 'function')
       assert.deepEqual(messages, [])
 
       store.getState().completeDemoRegistration()
@@ -149,5 +157,58 @@ test('повреждённый JSON не ломает store и заменяет�
     const restored = await loadStore()
     assert.equal(restored.getState().demoRegistered, true)
     assert.deepEqual(messages, [[successMessage]])
+  })
+})
+
+test('выход сохраняет гостевой режим после обновления и не затрагивает другие ключи', async () => {
+  const storage = memoryStorage()
+  const cartValue = JSON.stringify({ state: { cart: { mug: 2 } }, version: 0 })
+  storage.setItem('basket-template-cart', cartValue)
+  storage.setItem('catalog-preference', 'не изменять')
+
+  await withStorage(storage, async messages => {
+    const store = await loadStore()
+    const { completeDemoRegistration, logout } = store.getState()
+    completeDemoRegistration()
+    logout()
+
+    assert.equal(store.getState().demoRegistered, false)
+    assert.equal(store.getState().completeDemoRegistration, completeDemoRegistration)
+    assert.equal(store.getState().logout, logout)
+    assert.deepEqual(JSON.parse(storage.getItem(storageKey)), {
+      state: { demoRegistered: false }, version: 1,
+    })
+    assert.equal(storage.getItem('basket-template-cart'), cartValue)
+    assert.equal(storage.getItem('catalog-preference'), 'не изменять')
+
+    const restored = await loadStore()
+    assert.equal(restored.getState().demoRegistered, false)
+    assert.equal(typeof restored.getState().completeDemoRegistration, 'function')
+    assert.equal(typeof restored.getState().logout, 'function')
+    assert.deepEqual(messages, [[successMessage], [logoutMessage]])
+  })
+})
+
+test('повторный выход ничего не пишет, а повторная регистрация остаётся доступной', async () => {
+  const storage = memoryStorage()
+  await withStorage(storage, async messages => {
+    const store = await loadStore()
+    store.getState().logout()
+    assert.equal(storage.writes, 0)
+    assert.deepEqual(messages, [])
+
+    store.getState().completeDemoRegistration()
+    store.getState().logout()
+    const writesAfterLogout = storage.writes
+    store.getState().logout()
+    assert.equal(storage.writes, writesAfterLogout)
+    assert.deepEqual(messages, [[successMessage], [logoutMessage]])
+
+    store.getState().completeDemoRegistration()
+    store.getState().completeDemoRegistration()
+    assert.equal(store.getState().demoRegistered, true)
+    assert.equal(storage.writes, writesAfterLogout + 1)
+    assert.deepEqual(messages, [[successMessage], [logoutMessage], [successMessage]])
+    assert.deepEqual(JSON.parse(storage.getItem(storageKey)).state, { demoRegistered: true })
   })
 })

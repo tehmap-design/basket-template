@@ -19,13 +19,21 @@ export default function SiteHeader({ cartQuantity }) {
   const [authMode, setAuthMode] = useState(null)
   const demoRegistered = useAuthStore(state => state.demoRegistered)
   const completeDemoRegistration = useAuthStore(state => state.completeDemoRegistration)
+  const logout = useAuthStore(state => state.logout)
   const logoutRef = useRef(null)
+  const signInRef = useRef(null)
 
   function handleRegistrationSuccess() {
     // Хранилище управляет деморегистрацией; здесь остаются закрытие окна и перевод фокуса.
     completeDemoRegistration()
     setAuthMode(null)
     window.requestAnimationFrame(() => logoutRef.current?.focus())
+  }
+
+  function handleLogout() {
+    logout()
+    // После замены кнопок возвращаем фокус на доступное действие входа.
+    window.requestAnimationFrame(() => signInRef.current?.focus())
   }
 
   return (
@@ -43,12 +51,14 @@ export default function SiteHeader({ cartQuantity }) {
               ref={logoutRef}
               className="header-auth-button header-auth-primary header-logout"
               type="button"
+              onClick={handleLogout}
             >
-              logout
+              Выйти
             </button>
           ) : (
             <>
               <button
+                ref={signInRef}
                 className="header-auth-button"
                 type="button"
                 aria-haspopup="dialog"
