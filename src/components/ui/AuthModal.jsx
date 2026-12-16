@@ -117,6 +117,7 @@ export default function AuthModal({ mode, onClose }) {
       <h2 id={`${id}-title`}>{title}</h2>
       <p className="auth-modal-description" id={`${id}-description`}>
         {isSignUp ? 'Заполните данные для регистрации.' : 'Укажите электронную почту и пароль.'}
+        <span className="auth-modal-required-note">* — обязательные поля.</span>
       </p>
       <form className="auth-modal-form" noValidate onSubmit={checkForm}>
         {fields.map((field, index) => {
@@ -126,7 +127,9 @@ export default function AuthModal({ mode, onClose }) {
 
           return (
             <div className={`auth-modal-field${field.wide ? ' auth-modal-field-wide' : ''}`} key={field.name}>
-              <label htmlFor={`${id}-${field.name}`}>{field.label}</label>
+              <label htmlFor={`${id}-${field.name}`}>
+                {field.label}<span className="auth-modal-required" aria-hidden="true">*</span>
+              </label>
               <input
                 ref={index === 0 ? firstFieldRef : undefined}
                 id={`${id}-${field.name}`}

@@ -33,7 +33,7 @@ export default function SiteHeader({ cartQuantity }) {
             aria-haspopup="dialog"
             onClick={() => setAuthMode('sign-in')}
           >
-            sign in
+            Войти
           </button>
           <button
             className="header-auth-button header-auth-primary"
@@ -41,7 +41,7 @@ export default function SiteHeader({ cartQuantity }) {
             aria-haspopup="dialog"
             onClick={() => setAuthMode('sign-up')}
           >
-            sign up
+            Зарегистрироваться
           </button>
           <NavLink
             className="header-cart"

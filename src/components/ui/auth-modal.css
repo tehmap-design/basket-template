@@ -32,11 +32,13 @@
 }
 
 .auth-modal-description { margin: 12px 0 24px; color: #63576d; line-height: 1.5; }
+.auth-modal-required-note { display: block; margin-top: 6px; font-size: .8rem; }
 .auth-modal-form { display: grid; gap: 18px; }
 .auth-modal-sign-up .auth-modal-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
 .auth-modal-field { display: grid; align-content: start; gap: 8px; }
 .auth-modal-field-wide { grid-column: 1 / -1; }
 .auth-modal-field label { font-size: .9rem; font-weight: 650; }
+.auth-modal-required { margin-inline-start: .25em; color: #a11b31; font-weight: 700; }
 
 .auth-modal-field input {
   box-sizing: border-box;
