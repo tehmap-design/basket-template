@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { after } from 'node:test'
+import { createJSONStorage } from 'zustand/middleware'
 
 const storageKey = 'basket-template-demo-auth'
-const successMessage = '[auth:demo] Демонстрационная регистрация прошла успешно. Данные в Firebase не отправлялись.'
-const logoutMessage = '[auth:demo] Выход из демонстрационного режима выполнен.'
-let moduleNumber = 0
+const demoSuccessMessage = '[auth:demo] Демонстрационная регистрация прошла успешно. Данные в Firebase не отправлялись.'
+const demoLogoutMessage = '[auth:demo] Выход из демонстрационного режима выполнен.'
+const googleSuccessMessage = '[auth:google] Вход через Google выполнен успешно.'
+const firebaseLogoutMessage = '[auth:firebase] Выход из системы выполнен.'
+const firebaseUser = {
+  uid: 'google-user-1', displayName: 'Анна', email: 'demo@example.com', photoURL: null,
+  refreshToken: 'не копировать токен',
+}
+const expectedProfile = {
+  uid: 'google-user-1', displayName: 'Анна', email: 'demo@example.com', photoURL: null,
+}
 
 function memoryStorage(initialValue = null) {
   const items = new Map(initialValue === null ? [] : [[storageKey, initialValue]])
@@ -20,195 +29,416 @@ function memoryStorage(initialValue = null) {
   }
 }
 
-async function loadStore() {
-  const url = new URL(`./authStore.js?test=${++moduleNumber}`, import.meta.url)
-  return (await import(url.href)).useAuthStore
-}
-
-async function withStorage(storage, run) {
-  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
-  const previousInfo = console.info
-  const messages = []
-
-  // Подставляем отдельное хранилище до импорта: модуль восстанавливает состояние сразу.
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: storage })
-  console.info = (...args) => messages.push(args)
-  try {
-    await run(messages)
-  } finally {
-    console.info = previousInfo
-    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage)
-    else delete globalThis.localStorage
+function fakeAuthService() {
+  const subscriptions = []
+  return {
+    subscriptions,
+    googleCalls: 0,
+    signOutCalls: 0,
+    unsubscribeCalls: 0,
+    googleResult: () => Promise.resolve({ user: firebaseUser }),
+    signOutResult: () => Promise.resolve(),
+    observe(onUser, onError) {
+      const subscription = { onUser, onError, active: true }
+      subscriptions.push(subscription)
+      return () => {
+        subscription.active = false
+        this.unsubscribeCalls += 1
+      }
+    },
+    emit(user) {
+      for (const subscription of subscriptions) {
+        if (subscription.active) subscription.onUser(user)
+      }
+    },
+    signInWithGoogle() {
+      this.googleCalls += 1
+      return this.googleResult()
+    },
+    signOut() {
+      this.signOutCalls += 1
+      return this.signOutResult()
+    },
   }
 }
 
-test('демостатус изначально выключен и не сохраняет ничего до регистрации', async () => {
-  const storage = memoryStorage()
-  await withStorage(storage, async messages => {
-    const store = await loadStore()
-    assert.equal(store.getState().demoRegistered, false)
-    assert.equal(typeof store.getState().completeDemoRegistration, 'function')
-    assert.equal(typeof store.getState().logout, 'function')
-    assert.equal(storage.getItem(storageKey), null)
-    assert.equal(storage.writes, 0)
-    assert.deepEqual(messages, [])
+function fixture({ storage = memoryStorage(), service = fakeAuthService() } = {}) {
+  const messages = []
+  const warnings = []
+  const store = createAuthStore({
+    service,
+    storage: createJSONStorage(() => storage),
+    logger: {
+      info: (...args) => messages.push(args),
+      warn: (...args) => warnings.push(args),
+    },
+  })
+  return { store, storage, service, messages, warnings }
+}
+
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise
+    reject = rejectPromise
+  })
+  return { promise, resolve, reject }
+}
+
+// Zustand проверяет браузерное localStorage даже при переданном storage.
+// Изолируем тесты от экспериментального хранилища Node и восстанавливаем окружение после них.
+const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: memoryStorage() })
+const { createAuthStore } = await import('./authStore.js')
+after(() => {
+  if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage)
+  else delete globalThis.localStorage
+})
+
+test('до восстановления сессии пользователь неизвестен, демостатус выключен, записей нет', () => {
+  const { store, storage, messages } = fixture()
+  assert.equal(store.getState().user, null)
+  assert.equal(store.getState().authReady, false)
+  assert.equal(store.getState().pendingAction, null)
+  assert.equal(store.getState().error, null)
+  assert.equal(store.getState().demoRegistered, false)
+  assert.equal(storage.writes, 0)
+  assert.deepEqual(messages, [])
+})
+
+test('деморегистрация сохраняет только один boolean-флаг версии 1 и не повторяет действие', () => {
+  const { store, storage, messages } = fixture()
+  store.getState().completeDemoRegistration()
+  assert.equal(store.getState().demoRegistered, true)
+  assert.deepEqual(JSON.parse(storage.getItem(storageKey)), {
+    state: { demoRegistered: true }, version: 1,
+  })
+  assert.deepEqual(messages, [[demoSuccessMessage]])
+  const writes = storage.writes
+  store.getState().completeDemoRegistration()
+  assert.equal(storage.writes, writes)
+  assert.deepEqual(messages, [[demoSuccessMessage]])
+
+  store.setState({ demoRegistered: 'false', password: 'не сохранять', user: firebaseUser })
+  assert.deepEqual(JSON.parse(storage.getItem(storageKey)), {
+    state: { demoRegistered: false }, version: 1,
   })
 })
 
-test('действие сохраняет один флаг версии 1 и не повторяет регистрацию или лог', async () => {
+test('демосессия восстанавливается после обновления без повторной регистрации и лога', () => {
   const storage = memoryStorage()
-  await withStorage(storage, async messages => {
-    const store = await loadStore()
-    store.getState().completeDemoRegistration()
-
-    assert.equal(store.getState().demoRegistered, true)
-    assert.deepEqual(JSON.parse(storage.getItem(storageKey)), {
-      state: { demoRegistered: true }, version: 1,
-    })
-    assert.deepEqual(messages, [[successMessage]])
-    const writesAfterRegistration = storage.writes
-
-    store.getState().completeDemoRegistration()
-    assert.equal(storage.writes, writesAfterRegistration)
-    assert.deepEqual(messages, [[successMessage]])
-
-    // Даже при посторонних полях или неверном типе в памяти сохраняется только boolean-флаг.
-    store.setState({ demoRegistered: 'false', temporaryField: 'не сохранять' })
-    assert.deepEqual(JSON.parse(storage.getItem(storageKey)), {
-      state: { demoRegistered: false }, version: 1,
-    })
-    assert.deepEqual(messages, [[successMessage]])
-  })
+  fixture({ storage }).store.getState().completeDemoRegistration()
+  const { store: restored, messages } = fixture({ storage })
+  assert.equal(restored.getState().demoRegistered, true)
+  restored.getState().completeDemoRegistration()
+  assert.deepEqual(messages, [])
+  assert.equal(storage.writes, 1)
 })
 
-test('новый экземпляр store восстанавливает демосессию после обновления без нового лога', async () => {
-  const storage = memoryStorage()
-  await withStorage(storage, async messages => {
-    const original = await loadStore()
-    original.getState().completeDemoRegistration()
-    messages.length = 0
-
-    const restored = await loadStore()
-    assert.notEqual(restored, original)
-    assert.equal(restored.getState().demoRegistered, true)
-    restored.getState().completeDemoRegistration()
-    assert.deepEqual(messages, [])
-    assert.equal(storage.writes, 1)
-  })
-})
-
-test('из недоверенного хранилища не восстанавливаются действия и лишние поля', async () => {
+test('недоверенное хранилище не подменяет Firebase-пользователя, готовность и действия', async () => {
   const storage = memoryStorage(JSON.stringify({
     state: {
-      demoRegistered: true,
-      completeDemoRegistration: 'подменённое действие',
-      logout: 'подменённый выход',
-      role: 'admin',
-      unexpectedField: 'не переносить в состояние',
+      demoRegistered: true, user: firebaseUser, authReady: true, pendingAction: 'logout',
+      role: 'admin', logout: 'подмена', completeDemoRegistration: null, initializeAuth: null,
     },
     version: 1,
   }))
-
-  await withStorage(storage, async messages => {
-    const store = await loadStore()
-    const state = store.getState()
-    assert.equal(state.demoRegistered, true)
-    assert.equal(typeof state.completeDemoRegistration, 'function')
-    assert.equal(typeof state.logout, 'function')
-    assert.deepEqual(Object.keys(state).sort(), ['completeDemoRegistration', 'demoRegistered', 'logout'])
-    state.completeDemoRegistration()
-    assert.deepEqual(messages, [])
-    assert.equal(storage.writes, 0)
-    state.logout()
-    assert.equal(store.getState().demoRegistered, false)
-    assert.deepEqual(messages, [[logoutMessage]])
-  })
+  const { store, messages } = fixture({ storage })
+  const state = store.getState()
+  assert.equal(state.demoRegistered, true)
+  assert.equal(state.user, null)
+  assert.equal(state.authReady, false)
+  assert.equal(state.pendingAction, null)
+  assert.equal(state.role, undefined)
+  for (const name of ['logout', 'completeDemoRegistration', 'initializeAuth', 'signInWithGoogle']) {
+    assert.equal(typeof state[name], 'function')
+  }
+  assert.equal(storage.writes, 0)
+  assert.equal(await state.logout(), true)
+  assert.equal(store.getState().demoRegistered, false)
+  assert.deepEqual(messages, [[demoLogoutMessage]])
 })
 
-test('строковые и другие truthy значения флага не считаются регистрацией', async () => {
+test('строковые и другие truthy значения демофлага не считаются регистрацией', () => {
   for (const demoRegistered of ['false', 'true', 1, {}, [], null, false]) {
-    const storage = memoryStorage(JSON.stringify({
-      state: { demoRegistered, completeDemoRegistration: null, logout: null }, version: 1,
-    }))
-    await withStorage(storage, async messages => {
-      const store = await loadStore()
-      assert.equal(store.getState().demoRegistered, false)
-      assert.equal(typeof store.getState().completeDemoRegistration, 'function')
-      assert.equal(typeof store.getState().logout, 'function')
-      assert.deepEqual(messages, [])
-
-      store.getState().completeDemoRegistration()
-      assert.equal(store.getState().demoRegistered, true)
-      assert.deepEqual(messages, [[successMessage]])
-      assert.deepEqual(JSON.parse(storage.getItem(storageKey)).state, { demoRegistered: true })
-    })
+    const storage = memoryStorage(JSON.stringify({ state: { demoRegistered }, version: 1 }))
+    const { store, messages } = fixture({ storage })
+    assert.equal(store.getState().demoRegistered, false)
+    assert.deepEqual(messages, [])
+    store.getState().completeDemoRegistration()
+    assert.equal(store.getState().demoRegistered, true)
+    assert.deepEqual(JSON.parse(storage.getItem(storageKey)).state, { demoRegistered: true })
   }
 })
 
-test('повреждённый JSON не ломает store и заменяется корректным состоянием после действия', async () => {
+test('повреждённый JSON не ломает store и заменяется корректным состоянием после действия', () => {
   const storage = memoryStorage('{"state":')
-  await withStorage(storage, async messages => {
-    const store = await loadStore()
-    assert.equal(store.getState().demoRegistered, false)
-    assert.equal(typeof store.getState().completeDemoRegistration, 'function')
-    assert.deepEqual(messages, [])
-
-    store.getState().completeDemoRegistration()
-    const restored = await loadStore()
-    assert.equal(restored.getState().demoRegistered, true)
-    assert.deepEqual(messages, [[successMessage]])
-  })
+  const { store, messages } = fixture({ storage })
+  assert.equal(store.getState().demoRegistered, false)
+  assert.deepEqual(messages, [])
+  store.getState().completeDemoRegistration()
+  assert.equal(fixture({ storage }).store.getState().demoRegistered, true)
+  assert.deepEqual(messages, [[demoSuccessMessage]])
 })
 
-test('выход сохраняет гостевой режим после обновления и не затрагивает другие ключи', async () => {
-  const storage = memoryStorage()
+test('демовыход сохраняет гостевой режим, не вызывает Firebase и не затрагивает корзину', async () => {
+  const { store, storage, service, messages } = fixture()
   const cartValue = JSON.stringify({ state: { cart: { mug: 2 } }, version: 0 })
   storage.setItem('basket-template-cart', cartValue)
   storage.setItem('catalog-preference', 'не изменять')
-
-  await withStorage(storage, async messages => {
-    const store = await loadStore()
-    const { completeDemoRegistration, logout } = store.getState()
-    completeDemoRegistration()
-    logout()
-
-    assert.equal(store.getState().demoRegistered, false)
-    assert.equal(store.getState().completeDemoRegistration, completeDemoRegistration)
-    assert.equal(store.getState().logout, logout)
-    assert.deepEqual(JSON.parse(storage.getItem(storageKey)), {
-      state: { demoRegistered: false }, version: 1,
-    })
-    assert.equal(storage.getItem('basket-template-cart'), cartValue)
-    assert.equal(storage.getItem('catalog-preference'), 'не изменять')
-
-    const restored = await loadStore()
-    assert.equal(restored.getState().demoRegistered, false)
-    assert.equal(typeof restored.getState().completeDemoRegistration, 'function')
-    assert.equal(typeof restored.getState().logout, 'function')
-    assert.deepEqual(messages, [[successMessage], [logoutMessage]])
+  const { completeDemoRegistration, logout } = store.getState()
+  completeDemoRegistration()
+  assert.equal(await logout(), true)
+  assert.equal(store.getState().demoRegistered, false)
+  assert.equal(store.getState().completeDemoRegistration, completeDemoRegistration)
+  assert.equal(store.getState().logout, logout)
+  assert.equal(service.signOutCalls, 0)
+  assert.deepEqual(JSON.parse(storage.getItem(storageKey)), {
+    state: { demoRegistered: false }, version: 1,
   })
+  assert.equal(storage.getItem('basket-template-cart'), cartValue)
+  assert.equal(storage.getItem('catalog-preference'), 'не изменять')
+  assert.equal(fixture({ storage }).store.getState().demoRegistered, false)
+  assert.deepEqual(messages, [[demoSuccessMessage], [demoLogoutMessage]])
 })
 
-test('повторный выход ничего не пишет, а повторная регистрация остаётся доступной', async () => {
+test('повторный выход ничего не пишет, повторная деморегистрация остаётся доступной', async () => {
+  const { store, storage, messages } = fixture()
+  assert.equal(await store.getState().logout(), true)
+  assert.equal(storage.writes, 0)
+  store.getState().completeDemoRegistration()
+  await store.getState().logout()
+  const writes = storage.writes
+  await store.getState().logout()
+  assert.equal(storage.writes, writes)
+  assert.deepEqual(messages, [[demoSuccessMessage], [demoLogoutMessage]])
+  store.getState().completeDemoRegistration()
+  store.getState().completeDemoRegistration()
+  assert.equal(storage.writes, writes + 1)
+  assert.deepEqual(messages, [[demoSuccessMessage], [demoLogoutMessage], [demoSuccessMessage]])
+})
+
+test('Firebase observer восстанавливает профиль без токенов, затем отражает внешний выход', () => {
+  const { store, storage, service, messages } = fixture()
+  store.getState().completeDemoRegistration()
+  messages.length = 0
+  const cleanup = store.getState().initializeAuth()
+  assert.equal(store.getState().authReady, false)
+  service.emit(firebaseUser)
+  assert.deepEqual(store.getState().user, expectedProfile)
+  assert.notEqual(store.getState().user, firebaseUser)
+  assert.equal(store.getState().authReady, true)
+  assert.equal(store.getState().demoRegistered, false)
+  assert.deepEqual(JSON.parse(storage.getItem(storageKey)).state, { demoRegistered: false })
+  assert.deepEqual(messages, [])
+  service.emit(null)
+  assert.equal(store.getState().user, null)
+  assert.equal(store.getState().authReady, true)
+  assert.deepEqual(messages, [])
+  cleanup()
+})
+
+test('после обновления настоящая сессия восстанавливается только ответом Firebase', () => {
   const storage = memoryStorage()
-  await withStorage(storage, async messages => {
-    const store = await loadStore()
-    store.getState().logout()
-    assert.equal(storage.writes, 0)
+  const first = fixture({ storage })
+  const cleanup = first.store.getState().initializeAuth()
+  first.service.emit(firebaseUser)
+  const restored = fixture({ storage })
+  assert.equal(restored.store.getState().user, null)
+  assert.equal(restored.store.getState().authReady, false)
+  const restoredCleanup = restored.store.getState().initializeAuth()
+  restored.service.emit(firebaseUser)
+  assert.deepEqual(restored.store.getState().user, expectedProfile)
+  assert.deepEqual(restored.messages, [])
+  cleanup()
+  restoredCleanup()
+})
+
+test('подписка общая для потребителей, cleanup идемпотентен, старые события игнорируются', () => {
+  const { store, service } = fixture()
+  const firstCleanup = store.getState().initializeAuth()
+  const secondCleanup = store.getState().initializeAuth()
+  assert.equal(service.subscriptions.length, 1)
+  service.emit(null)
+  firstCleanup()
+  firstCleanup()
+  assert.equal(service.unsubscribeCalls, 0)
+  service.emit(firebaseUser)
+  assert.deepEqual(store.getState().user, expectedProfile)
+  secondCleanup()
+  secondCleanup()
+  assert.equal(service.unsubscribeCalls, 1)
+  service.subscriptions[0].onUser(null)
+  assert.deepEqual(store.getState().user, expectedProfile)
+
+  const nextCleanup = store.getState().initializeAuth()
+  assert.equal(service.subscriptions.length, 2)
+  assert.equal(store.getState().authReady, false)
+  service.subscriptions[0].onUser(null)
+  assert.equal(store.getState().authReady, false)
+  service.emit(null)
+  assert.equal(store.getState().authReady, true)
+  assert.equal(store.getState().user, null)
+  nextCleanup()
+  assert.equal(service.unsubscribeCalls, 2)
+})
+
+test('ошибка наблюдателя и синхронная ошибка SDK заканчивают ожидание с понятной ошибкой', () => {
+  for (const synchronous of [false, true]) {
+    const service = fakeAuthService()
+    const error = { code: 'auth/network-request-failed', message: 'не логировать личные данные' }
+    if (synchronous) service.observe = () => { throw error }
+    const { store, warnings } = fixture({ service })
+    const cleanup = store.getState().initializeAuth()
+    if (!synchronous) service.subscriptions[0].onError(error)
+    assert.equal(store.getState().authReady, true)
+    assert.equal(store.getState().user, null)
+    assert.match(store.getState().error, /подключение к интернету/)
+    assert.deepEqual(warnings, [[
+      '[auth:firebase] Не удалось восстановить сессию.', 'auth/network-request-failed',
+    ]])
+    cleanup()
+  }
+})
+
+test('Google popup запускается сразу, повторные действия блокируются, пользователь приходит из observer', async () => {
+  const { store, service, messages, storage } = fixture()
+  const cleanup = store.getState().initializeAuth()
+  service.emit(null)
+  const google = deferred()
+  service.googleResult = () => google.promise
+  const signIn = store.getState().signInWithGoogle()
+  assert.equal(service.googleCalls, 1)
+  assert.equal(store.getState().pendingAction, 'google')
+  assert.equal(await store.getState().signInWithGoogle(), false)
+  assert.equal(await store.getState().logout(), false)
+  store.getState().completeDemoRegistration()
+  assert.equal(store.getState().demoRegistered, false)
+  assert.equal(service.googleCalls, 1)
+
+  google.resolve({ user: firebaseUser, credential: 'не сохранять' })
+  assert.equal(await signIn, true)
+  assert.equal(store.getState().user, null)
+  assert.equal(store.getState().pendingAction, null)
+  service.emit(firebaseUser)
+  assert.deepEqual(store.getState().user, expectedProfile)
+  assert.deepEqual(messages, [[googleSuccessMessage]])
+  assert.deepEqual(JSON.parse(storage.getItem(storageKey)).state, { demoRegistered: false })
+  cleanup()
+})
+
+test('отмена Google сохраняет демосессию, успешный Google заменяет её настоящей', async () => {
+  const { store, service, messages } = fixture()
+  const cleanup = store.getState().initializeAuth()
+  service.emit(null)
+  store.getState().completeDemoRegistration()
+  messages.length = 0
+  service.googleResult = () => Promise.reject({ code: 'auth/popup-closed-by-user' })
+  assert.equal(await store.getState().signInWithGoogle(), false)
+  assert.equal(store.getState().demoRegistered, true)
+  assert.equal(store.getState().user, null)
+  assert.deepEqual(messages, [])
+  service.googleResult = () => Promise.resolve()
+  assert.equal(await store.getState().signInWithGoogle(), true)
+  service.emit(firebaseUser)
+  assert.equal(store.getState().demoRegistered, false)
+  assert.equal(store.getState().error, null)
+  assert.deepEqual(messages, [[googleSuccessMessage]])
+  cleanup()
+})
+
+test('ошибки Google возвращают false, освобождают кнопку и не логируют объект ошибки', async () => {
+  const cases = [
+    ['auth/popup-closed-by-user', /отменён/],
+    ['auth/cancelled-popup-request', /отменён/],
+    ['auth/popup-blocked', /заблокировал окно/],
+    ['auth/unauthorized-domain', /на этом адресе сайта/],
+    ['auth/operation-not-allowed', /сейчас недоступен/],
+    ['auth/network-request-failed', /подключение к интернету/],
+    ['auth/account-exists-with-different-credential', /другим способом входа/],
+    ['auth/too-many-requests', /Слишком много попыток/],
+    ['auth/web-storage-unsupported', /хранение сессии/],
+    ['auth/unknown-error', /Не удалось войти/],
+  ]
+  for (const [code, message] of cases) {
+    const { store, service, messages, warnings } = fixture()
+    service.googleResult = () => Promise.reject({ code, email: 'private@example.com', credential: 'secret' })
+    assert.equal(await store.getState().signInWithGoogle(), false)
+    assert.equal(store.getState().pendingAction, null)
+    assert.equal(store.getState().user, null)
+    assert.match(store.getState().error, message)
     assert.deepEqual(messages, [])
+    assert.deepEqual(warnings, [['[auth:google] Вход не завершён.', code]])
+  }
+})
 
-    store.getState().completeDemoRegistration()
-    store.getState().logout()
-    const writesAfterLogout = storage.writes
-    store.getState().logout()
-    assert.equal(storage.writes, writesAfterLogout)
-    assert.deepEqual(messages, [[successMessage], [logoutMessage]])
+test('синхронная ошибка popup перехватывается, неизвестный код не попадает в лог', async () => {
+  const { store, service, warnings } = fixture()
+  service.googleResult = () => { throw { code: 'private@example.com', message: 'secret' } }
+  assert.equal(await store.getState().signInWithGoogle(), false)
+  assert.equal(store.getState().pendingAction, null)
+  assert.deepEqual(warnings, [['[auth:google] Вход не завершён.', 'auth/unknown']])
+})
 
-    store.getState().completeDemoRegistration()
-    store.getState().completeDemoRegistration()
-    assert.equal(store.getState().demoRegistered, true)
-    assert.equal(storage.writes, writesAfterLogout + 1)
-    assert.deepEqual(messages, [[successMessage], [logoutMessage], [successMessage]])
-    assert.deepEqual(JSON.parse(storage.getItem(storageKey)).state, { demoRegistered: true })
-  })
+test('настоящий выход ждёт SDK, защищён от повторных кликов и сбрасывает сессию после успеха', async () => {
+  const { store, service, messages } = fixture()
+  const cleanup = store.getState().initializeAuth()
+  service.emit(firebaseUser)
+  const signOut = deferred()
+  service.signOutResult = () => signOut.promise
+  const logout = store.getState().logout()
+  assert.equal(service.signOutCalls, 1)
+  assert.equal(store.getState().pendingAction, 'logout')
+  assert.deepEqual(store.getState().user, expectedProfile)
+  assert.equal(await store.getState().logout(), false)
+  assert.equal(await store.getState().signInWithGoogle(), false)
+  assert.equal(service.signOutCalls, 1)
+  signOut.resolve()
+  assert.equal(await logout, true)
+  assert.equal(store.getState().pendingAction, null)
+  assert.equal(store.getState().user, null)
+  assert.equal(store.getState().demoRegistered, false)
+  assert.deepEqual(messages, [[firebaseLogoutMessage]])
+  cleanup()
+})
+
+test('ошибка выхода сохраняет настоящую сессию и позволяет повторить действие', async () => {
+  const { store, service, messages, warnings } = fixture()
+  const cleanup = store.getState().initializeAuth()
+  service.emit(firebaseUser)
+  service.signOutResult = () => Promise.reject({ code: 'auth/network-request-failed', credential: 'secret' })
+  assert.equal(await store.getState().logout(), false)
+  assert.deepEqual(store.getState().user, expectedProfile)
+  assert.equal(store.getState().pendingAction, null)
+  assert.match(store.getState().error, /подключение к интернету/)
+  assert.deepEqual(messages, [])
+  assert.deepEqual(warnings, [['[auth:firebase] Выход не завершён.', 'auth/network-request-failed']])
+  service.signOutResult = () => Promise.resolve()
+  assert.equal(await store.getState().logout(), true)
+  assert.equal(store.getState().error, null)
+  assert.equal(store.getState().user, null)
+  assert.deepEqual(messages, [[firebaseLogoutMessage]])
+  cleanup()
+})
+
+test('деморегистрация не подменяет настоящую сессию, clearError не пишет повторно', async () => {
+  const { store, service, storage, messages } = fixture()
+  const cleanup = store.getState().initializeAuth()
+  service.emit(firebaseUser)
+  const writes = storage.writes
+  store.getState().completeDemoRegistration()
+  store.getState().clearError()
+  assert.equal(storage.writes, writes)
+  assert.equal(store.getState().demoRegistered, false)
+  assert.deepEqual(messages, [])
+  service.googleResult = () => Promise.reject({ code: 'auth/popup-blocked' })
+  await store.getState().signInWithGoogle()
+  assert.notEqual(store.getState().error, null)
+  store.getState().clearError()
+  assert.equal(store.getState().error, null)
+  const writesAfterClear = storage.writes
+  store.getState().clearError()
+  assert.equal(storage.writes, writesAfterClear)
+  cleanup()
 })

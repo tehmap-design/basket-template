@@ -41,6 +41,7 @@
 .header-auth-button:hover { background: #ede1fa; }
 .header-auth-primary { background: #683aaa; color: #fff; }
 .header-auth-primary:hover { background: #542a90; }
+.header-auth-button:disabled { opacity: .65; cursor: wait; }
 
 .site-menu a,
 .header-cart {

@@ -1,16 +1,18 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { validateAuthForm } from '../../utils/authValidation.js'
+import { useAuthStore } from '../../store/authStore.js'
 import './auth-modal.css'
 
 /**
- * Показывает форму входа или регистрации без отправки и сохранения данных.
+ * Показывает вход через Google и демонстрационные формы с локальной валидацией.
  * @param {object} props Свойства окна.
  * @param {'sign-in' | 'sign-up'} props.mode Режим формы.
  * @param {() => void} props.onClose Закрывает окно.
  * @param {() => void} props.onRegistrationSuccess Завершает демонстрационную регистрацию без передачи данных.
+ * @param {() => void} props.onSignInSuccess Закрывает окно после успешного входа через Google.
  * @returns {import('react').ReactElement} Модальное окно с формой.
  */
-export default function AuthModal({ mode, onClose, onRegistrationSuccess }) {
+export default function AuthModal({ mode, onClose, onRegistrationSuccess, onSignInSuccess }) {
   const id = useId()
   const dialogRef = useRef(null)
   const firstFieldRef = useRef(null)
@@ -20,6 +22,10 @@ export default function AuthModal({ mode, onClose, onRegistrationSuccess }) {
   const [touched, setTouched] = useState({})
   const [checked, setChecked] = useState(false)
   const [result, setResult] = useState(null)
+  const signInWithGoogle = useAuthStore(state => state.signInWithGoogle)
+  const pendingAction = useAuthStore(state => state.pendingAction)
+  const authError = useAuthStore(state => state.error)
+  const busy = pendingAction !== null
   const { errors, normalizedValues } = validateAuthForm(values, mode)
   const fields = [
     ...(isSignUp ? [
@@ -57,6 +63,7 @@ export default function AuthModal({ mode, onClose, onRegistrationSuccess }) {
 
   function checkForm(event) {
     event.preventDefault()
+    if (busy) return
     setChecked(true)
     const firstInvalid = fields.find(field => errors[field.name])
 
@@ -74,6 +81,12 @@ export default function AuthModal({ mode, onClose, onRegistrationSuccess }) {
       return
     }
     setResult('valid')
+  }
+
+  async function handleGoogleSignIn() {
+    // Popup запускается непосредственно из клика; SDK и обработка ошибок находятся в store.
+    const success = await signInWithGoogle()
+    if (success) onSignInSuccess()
   }
 
   function closeWithKeyboard(event) {
@@ -121,10 +134,21 @@ export default function AuthModal({ mode, onClose, onRegistrationSuccess }) {
       </button>
       <h2 id={`${id}-title`}>{title}</h2>
       <p className="auth-modal-description" id={`${id}-description`}>
-        {isSignUp ? 'Заполните данные для регистрации.' : 'Укажите электронную почту и пароль.'}
-        <span className="auth-modal-required-note">* — обязательные поля.</span>
+        {isSignUp ? 'Используйте аккаунт Google или заполните демонстрационную форму.' : 'Войдите с помощью своего аккаунта Google.'}
       </p>
-      <form className="auth-modal-form" noValidate onSubmit={checkForm}>
+      <button className="auth-modal-google" type="button" onClick={handleGoogleSignIn} disabled={busy} aria-busy={pendingAction === 'google'}>
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36Z" />
+          <path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.05.97-3.38.97-2.6 0-4.8-1.76-5.59-4.13H3.07v2.59A10 10 0 0 0 12 22Z" />
+          <path fill="#FBBC05" d="M6.41 13.92a6 6 0 0 1 0-3.84V7.49H3.07a10 10 0 0 0 0 9.02l3.34-2.59Z" />
+          <path fill="#EA4335" d="M12 5.95c1.47 0 2.79.51 3.83 1.51l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.49l3.34 2.59C7.2 7.71 9.4 5.95 12 5.95Z" />
+        </svg>
+        {pendingAction === 'google' ? 'Ожидание Google…' : 'Войти через Google'}
+      </button>
+      {authError && <p className="auth-modal-provider-error auth-modal-error" role="alert">{authError}</p>}
+      <p className="auth-modal-divider">Демонстрационная форма</p>
+      <p className="auth-modal-required-note">* — обязательные поля.</p>
+      <form className="auth-modal-form" noValidate onSubmit={checkForm} aria-busy={busy}>
         {fields.map((field, index) => {
           const error = (checked || touched[field.name]) ? errors[field.name] : null
           const describedBy = [field.help && `${id}-${field.name}-help`, error && `${id}-${field.name}-error`]
@@ -151,6 +175,7 @@ export default function AuthModal({ mode, onClose, onRegistrationSuccess }) {
                 aria-invalid={Boolean(error) || undefined}
                 aria-describedby={describedBy}
                 required
+                disabled={busy}
               />
               {field.help && <p className="auth-modal-help" id={`${id}-${field.name}-help`}>{field.help}</p>}
               {error && <p className="auth-modal-error" id={`${id}-${field.name}-error`}>{error}</p>}
@@ -170,7 +195,7 @@ export default function AuthModal({ mode, onClose, onRegistrationSuccess }) {
         </p>
         <div className="auth-modal-actions">
           <button className="auth-modal-cancel" type="button" onClick={onClose}>Отмена</button>
-          <button className="auth-modal-submit" type="submit">
+          <button className="auth-modal-submit" type="submit" disabled={busy}>
             {isSignUp ? 'Зарегистрироваться' : 'Проверить данные'}
           </button>
         </div>

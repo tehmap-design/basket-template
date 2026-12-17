@@ -1,6 +1,7 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import AuthModal from './AuthModal.jsx'
+import ConfirmationDialog from './ConfirmationDialog.jsx'
 import { useAuthStore } from '../../store/authStore.js'
 import './site-header.css'
 
@@ -17,22 +18,44 @@ const menuItems = [
  */
 export default function SiteHeader({ cartQuantity }) {
   const [authMode, setAuthMode] = useState(null)
-  const demoRegistered = useAuthStore(state => state.demoRegistered)
+  const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false)
+  const signedIn = useAuthStore(state => Boolean(state.user) || state.demoRegistered)
+  const authReady = useAuthStore(state => state.authReady)
+  const initializeAuth = useAuthStore(state => state.initializeAuth)
+  const pendingAction = useAuthStore(state => state.pendingAction)
+  const error = useAuthStore(state => state.error)
+  const clearError = useAuthStore(state => state.clearError)
   const completeDemoRegistration = useAuthStore(state => state.completeDemoRegistration)
   const logout = useAuthStore(state => state.logout)
   const logoutRef = useRef(null)
   const signInRef = useRef(null)
 
-  function handleRegistrationSuccess() {
-    // Хранилище управляет деморегистрацией; здесь остаются закрытие окна и перевод фокуса.
-    completeDemoRegistration()
+  // Firebase восстанавливает настоящую сессию; cleanup снимает подписку при размонтировании.
+  useEffect(() => initializeAuth(), [initializeAuth])
+
+  function openAuth(mode) {
+    clearError()
+    setLogoutConfirmationOpen(false)
+    setAuthMode(mode)
+  }
+
+  function handleAuthSuccess() {
+    // Авторизация выполняется в store; компонент управляет только окном и фокусом.
+    setLogoutConfirmationOpen(false)
     setAuthMode(null)
     window.requestAnimationFrame(() => logoutRef.current?.focus())
   }
 
-  function handleLogout() {
-    logout()
-    // После замены кнопок возвращаем фокус на доступное действие входа.
+  function handleRegistrationSuccess() {
+    completeDemoRegistration()
+    handleAuthSuccess()
+  }
+
+  async function confirmLogout() {
+    // При ошибке Firebase сохраняем окно и сессию, чтобы можно было повторить выход.
+    const success = await logout()
+    if (!success) return
+    setLogoutConfirmationOpen(false)
     window.requestAnimationFrame(() => signInRef.current?.focus())
   }
 
@@ -46,12 +69,17 @@ export default function SiteHeader({ cartQuantity }) {
         </nav>
 
         <div className="header-actions">
-          {demoRegistered ? (
+          {!authReady ? (
+            <button className="header-auth-button header-logout" type="button" disabled>
+              Проверка входа…
+            </button>
+          ) : signedIn ? (
             <button
               ref={logoutRef}
               className="header-auth-button header-auth-primary header-logout"
               type="button"
-              onClick={handleLogout}
+              aria-haspopup="dialog"
+              onClick={() => { clearError(); setLogoutConfirmationOpen(true) }}
             >
               Выйти
             </button>
@@ -62,7 +90,7 @@ export default function SiteHeader({ cartQuantity }) {
                 className="header-auth-button"
                 type="button"
                 aria-haspopup="dialog"
-                onClick={() => setAuthMode('sign-in')}
+                onClick={() => openAuth('sign-in')}
               >
                 Войти
               </button>
@@ -70,7 +98,7 @@ export default function SiteHeader({ cartQuantity }) {
                 className="header-auth-button header-auth-primary"
                 type="button"
                 aria-haspopup="dialog"
-                onClick={() => setAuthMode('sign-up')}
+                onClick={() => openAuth('sign-up')}
               >
                 Зарегистрироваться
               </button>
@@ -91,6 +119,18 @@ export default function SiteHeader({ cartQuantity }) {
           mode={authMode}
           onClose={() => setAuthMode(null)}
           onRegistrationSuccess={handleRegistrationSuccess}
+          onSignInSuccess={handleAuthSuccess}
+        />
+      )}
+      {logoutConfirmationOpen && signedIn && (
+        <ConfirmationDialog
+          title="Подтвердите выход"
+          message="Вы действительно хотите выйти из системы?"
+          confirmLabel={pendingAction === 'logout' ? 'Выход…' : 'Выйти'}
+          busy={pendingAction === 'logout'}
+          error={error}
+          onConfirm={confirmLogout}
+          onCancel={() => { clearError(); setLogoutConfirmationOpen(false) }}
         />
       )}
     </header>

@@ -32,7 +32,30 @@
 }
 
 .auth-modal-description { margin: 12px 0 24px; color: #63576d; line-height: 1.5; }
-.auth-modal-required-note { display: block; margin-top: 6px; font-size: .8rem; }
+.auth-modal-required-note { margin: 0 0 12px; color: #63576d; font-size: .8rem; }
+.auth-modal-google {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border: 1px solid #d5c6e4;
+  border-radius: 10px;
+  background: #fff;
+  color: #281e37;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.auth-modal-google:hover { background: #f5eefc; }
+.auth-modal-google svg { flex: 0 0 20px; }
+.auth-modal-provider-error { margin-top: 12px; }
+.auth-modal-divider { display: flex; align-items: center; gap: 12px; margin: 24px 0 16px; color: #63576d; font-size: .8rem; }
+.auth-modal-divider::before,
+.auth-modal-divider::after { content: ''; flex: 1; height: 1px; background: #e8def1; }
+.auth-modal button:disabled { opacity: .6; cursor: wait; }
 .auth-modal-form { display: grid; gap: 18px; }
 .auth-modal-sign-up .auth-modal-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
 .auth-modal-field { display: grid; align-content: start; gap: 8px; }

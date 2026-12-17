@@ -36,3 +36,5 @@
 .confirmation-actions .confirmation-primary { color: white; background: #683aaa; }
 .confirmation-actions .confirmation-primary:hover { background: #542a90; }
 .confirmation-actions button:focus-visible { outline: 3px solid #8254bf; outline-offset: 2px; }
+.confirmation-actions button:disabled { opacity: .6; cursor: wait; }
+.confirmation-dialog .confirmation-error { color: #a11b31; font-size: .9rem; }

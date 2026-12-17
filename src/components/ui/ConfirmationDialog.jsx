@@ -9,9 +9,11 @@ import './confirmation-dialog.css'
  * @param {string} props.confirmLabel Текст кнопки подтверждения.
  * @param {() => void} props.onConfirm Выполняет подтверждённое действие.
  * @param {() => void} props.onCancel Закрывает окно без изменения данных.
+ * @param {boolean} [props.busy=false] Блокирует повторное действие до завершения запроса.
+ * @param {string|null} [props.error=null] Сообщение об ошибке подтверждённого действия.
  * @returns {import('react').ReactElement} Модальное окно подтверждения.
  */
-export default function ConfirmationDialog({ title, message, confirmLabel, onConfirm, onCancel }) {
+export default function ConfirmationDialog({ title, message, confirmLabel, onConfirm, onCancel, busy = false, error = null }) {
   const titleId = useId()
   const messageId = useId()
   const dialogRef = useRef(null)
@@ -19,16 +21,21 @@ export default function ConfirmationDialog({ title, message, confirmLabel, onCon
 
   useEffect(() => {
     const dialog = dialogRef.current
+    const opener = document.activeElement
     dialog.showModal()
 
-    // Оставляем фокус на отмене, чтобы Enter случайно не удалил товар.
+    // Фокус на безопасном действии: Enter не должен случайно подтвердить операцию.
     cancelRef.current.focus()
-    return () => dialog.close()
+    return () => {
+      dialog.close()
+      // После отмены возвращаем фокус на кнопку, открывшую окно.
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    }
   }, [])
 
   function cancelWithKeyboard(event) {
     event.preventDefault()
-    onCancel()
+    if (!busy) onCancel()
   }
 
   return (
@@ -37,13 +44,15 @@ export default function ConfirmationDialog({ title, message, confirmLabel, onCon
       className="confirmation-dialog"
       aria-labelledby={titleId}
       aria-describedby={messageId}
+      aria-busy={busy}
       onCancel={cancelWithKeyboard}
     >
       <h2 id={titleId}>{title}</h2>
       <p id={messageId}>{message}</p>
+      {error && <p className="confirmation-error" role="alert">{error}</p>}
       <div className="confirmation-actions">
-        <button ref={cancelRef} type="button" onClick={onCancel}>Отмена</button>
-        <button className="confirmation-primary" type="button" onClick={onConfirm}>
+        <button ref={cancelRef} type="button" onClick={onCancel} disabled={busy}>Отмена</button>
+        <button className="confirmation-primary" type="button" onClick={onConfirm} disabled={busy}>
           {confirmLabel}
         </button>
       </div>
