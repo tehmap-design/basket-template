@@ -6,11 +6,12 @@ import { firebaseAuthService } from '../services/authService.js'
  * @typedef {object} AuthState
  * @property {object | null} user Публичные сведения о пользователе Firebase, без токенов.
  * @property {boolean} authReady Завершено ли восстановление сессии Firebase.
- * @property {'google' | 'logout' | null} pendingAction Текущее действие авторизации.
+ * @property {'google' | 'github' | 'logout' | null} pendingAction Текущее действие авторизации.
  * @property {string | null} error Понятное пользователю описание ошибки.
  * @property {boolean} demoRegistered Завершена ли демонстрационная регистрация.
  * @property {() => (() => void)} initializeAuth Подписывается на сессию и возвращает отписку.
  * @property {() => Promise<boolean>} signInWithGoogle Запускает настоящий вход через Google.
+ * @property {() => Promise<boolean>} signInWithGitHub Запускает настоящий вход через GitHub.
  * @property {() => Promise<boolean>} logout Завершает настоящую или демонстрационную сессию.
  * @property {() => void} clearError Убирает сообщение о предыдущей ошибке.
  * @property {() => void} completeDemoRegistration Завершает деморегистрацию без передачи данных.
@@ -26,12 +27,12 @@ const INITIAL_AUTH_STATE = Object.freeze({
   demoRegistered: false,
 })
 
+const SIGN_IN_PROVIDERS = {
+  google: { name: 'Google', method: 'signInWithGoogle' },
+  github: { name: 'GitHub', method: 'signInWithGitHub' },
+}
+
 const ERROR_MESSAGES = {
-  'auth/popup-closed-by-user': 'Вход через Google отменён. Чтобы войти, попробуйте ещё раз.',
-  'auth/cancelled-popup-request': 'Вход через Google отменён. Попробуйте ещё раз.',
-  'auth/popup-blocked': 'Браузер заблокировал окно Google. Разрешите всплывающие окна для этого сайта и повторите вход.',
-  'auth/unauthorized-domain': 'Вход через Google недоступен на этом адресе сайта. Откройте основной сайт или обратитесь в поддержку.',
-  'auth/operation-not-allowed': 'Вход через Google сейчас недоступен. Попробуйте позже или обратитесь в поддержку.',
   'auth/network-request-failed': 'Не удалось связаться с Firebase. Проверьте подключение к интернету и попробуйте ещё раз.',
   'auth/account-exists-with-different-credential': 'Эта почта уже связана с другим способом входа. Используйте первоначальный способ входа.',
   'auth/too-many-requests': 'Слишком много попыток. Подождите немного и повторите вход.',
@@ -45,8 +46,25 @@ function getErrorCode(error) {
     : 'auth/unknown'
 }
 
-function getErrorMessage(error, fallback) {
-  return ERROR_MESSAGES[getErrorCode(error)] ?? fallback
+function getErrorMessage(error, fallback, providerName) {
+  const code = getErrorCode(error)
+  if (ERROR_MESSAGES[code]) return ERROR_MESSAGES[code]
+  if (!providerName) return fallback
+
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+    case 'auth/user-cancelled':
+      return `Вход через ${providerName} отменён. Чтобы войти, попробуйте ещё раз.`
+    case 'auth/popup-blocked':
+      return `Браузер заблокировал окно ${providerName}. Разрешите всплывающие окна для этого сайта и повторите вход.`
+    case 'auth/unauthorized-domain':
+      return `Вход через ${providerName} недоступен на этом адресе сайта. Откройте основной сайт или обратитесь в поддержку.`
+    case 'auth/operation-not-allowed':
+      return `Вход через ${providerName} сейчас недоступен. Попробуйте позже или обратитесь в поддержку.`
+    default:
+      return fallback
+  }
 }
 
 // Не переносим в Zustand объект User целиком: в нём есть методы и служебные данные SDK.
@@ -80,6 +98,27 @@ export function createAuthStore({
   let subscriptionVersion = 0
 
   function createAuthState(set, get) {
+    /** Общий сценарий провайдеров: один запрос, единая обработка ошибок и безопасные логи. */
+    async function signIn(provider) {
+      if (get().pendingAction !== null) return false
+      const { name, method } = SIGN_IN_PROVIDERS[provider]
+      set({ pendingAction: provider, error: null })
+      try {
+        // Popup начинается непосредственно по клику, до первого await.
+        // Профиль поступит отдельно через observer, а не из ответа popup.
+        await service[method]()
+        set({ demoRegistered: false })
+        logger.info(`[auth:${provider}] Вход через ${name} выполнен успешно.`)
+        return true
+      } catch (error) {
+        set({ error: getErrorMessage(error, `Не удалось войти через ${name}. Попробуйте ещё раз.`, name) })
+        logger.warn(`[auth:${provider}] Вход не завершён.`, getErrorCode(error))
+        return false
+      } finally {
+        set({ pendingAction: null })
+      }
+    }
+
     return {
       ...INITIAL_AUTH_STATE,
 
@@ -132,23 +171,8 @@ export function createAuthStore({
         if (get().error !== null) set({ error: null })
       },
 
-      signInWithGoogle: async () => {
-        if (get().pendingAction !== null) return false
-        set({ pendingAction: 'google', error: null })
-        try {
-          // Вызов popup начинается непосредственно по клику, до первого await.
-          await service.signInWithGoogle()
-          set({ demoRegistered: false })
-          logger.info('[auth:google] Вход через Google выполнен успешно.')
-          return true
-        } catch (error) {
-          set({ error: getErrorMessage(error, 'Не удалось войти через Google. Попробуйте ещё раз.') })
-          logger.warn('[auth:google] Вход не завершён.', getErrorCode(error))
-          return false
-        } finally {
-          set({ pendingAction: null })
-        }
-      },
+      signInWithGoogle: () => signIn('google'),
+      signInWithGitHub: () => signIn('github'),
 
       completeDemoRegistration: () => {
         if (get().demoRegistered === true || get().user || get().pendingAction !== null) return

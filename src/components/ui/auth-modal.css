@@ -33,7 +33,8 @@
 
 .auth-modal-description { margin: 12px 0 24px; color: #63576d; line-height: 1.5; }
 .auth-modal-required-note { margin: 0 0 12px; color: #63576d; font-size: .8rem; }
-.auth-modal-google {
+.auth-modal-providers { display: grid; gap: 10px; }
+.auth-modal-provider {
   display: flex;
   width: 100%;
   min-height: 48px;
@@ -49,8 +50,8 @@
   font-weight: 650;
   cursor: pointer;
 }
-.auth-modal-google:hover { background: #f5eefc; }
-.auth-modal-google svg { flex: 0 0 20px; }
+.auth-modal-provider:hover { background: #f5eefc; }
+.auth-modal-provider svg { flex: 0 0 20px; }
 .auth-modal-provider-error { margin-top: 12px; }
 .auth-modal-divider { display: flex; align-items: center; gap: 12px; margin: 24px 0 16px; color: #63576d; font-size: .8rem; }
 .auth-modal-divider::before,

@@ -6,6 +6,7 @@ const storageKey = 'basket-template-demo-auth'
 const demoSuccessMessage = '[auth:demo] Демонстрационная регистрация прошла успешно. Данные в Firebase не отправлялись.'
 const demoLogoutMessage = '[auth:demo] Выход из демонстрационного режима выполнен.'
 const googleSuccessMessage = '[auth:google] Вход через Google выполнен успешно.'
+const githubSuccessMessage = '[auth:github] Вход через GitHub выполнен успешно.'
 const firebaseLogoutMessage = '[auth:firebase] Выход из системы выполнен.'
 const firebaseUser = {
   uid: 'google-user-1', displayName: 'Анна', email: 'demo@example.com', photoURL: null,
@@ -34,9 +35,11 @@ function fakeAuthService() {
   return {
     subscriptions,
     googleCalls: 0,
+    githubCalls: 0,
     signOutCalls: 0,
     unsubscribeCalls: 0,
     googleResult: () => Promise.resolve({ user: firebaseUser }),
+    githubResult: () => Promise.resolve({ user: firebaseUser }),
     signOutResult: () => Promise.resolve(),
     observe(onUser, onError) {
       const subscription = { onUser, onError, active: true }
@@ -54,6 +57,10 @@ function fakeAuthService() {
     signInWithGoogle() {
       this.googleCalls += 1
       return this.googleResult()
+    },
+    signInWithGitHub() {
+      this.githubCalls += 1
+      return this.githubResult()
     },
     signOut() {
       this.signOutCalls += 1
@@ -141,6 +148,7 @@ test('недоверенное хранилище не подменяет Fireba
     state: {
       demoRegistered: true, user: firebaseUser, authReady: true, pendingAction: 'logout',
       role: 'admin', logout: 'подмена', completeDemoRegistration: null, initializeAuth: null,
+      signInWithGitHub: 'подмена',
     },
     version: 1,
   }))
@@ -151,7 +159,7 @@ test('недоверенное хранилище не подменяет Fireba
   assert.equal(state.authReady, false)
   assert.equal(state.pendingAction, null)
   assert.equal(state.role, undefined)
-  for (const name of ['logout', 'completeDemoRegistration', 'initializeAuth', 'signInWithGoogle']) {
+  for (const name of ['logout', 'completeDemoRegistration', 'initializeAuth', 'signInWithGoogle', 'signInWithGitHub']) {
     assert.equal(typeof state[name], 'function')
   }
   assert.equal(storage.writes, 0)
@@ -312,10 +320,12 @@ test('Google popup запускается сразу, повторные дей�
   assert.equal(service.googleCalls, 1)
   assert.equal(store.getState().pendingAction, 'google')
   assert.equal(await store.getState().signInWithGoogle(), false)
+  assert.equal(await store.getState().signInWithGitHub(), false)
   assert.equal(await store.getState().logout(), false)
   store.getState().completeDemoRegistration()
   assert.equal(store.getState().demoRegistered, false)
   assert.equal(service.googleCalls, 1)
+  assert.equal(service.githubCalls, 0)
 
   google.resolve({ user: firebaseUser, credential: 'не сохранять' })
   assert.equal(await signIn, true)
@@ -393,7 +403,9 @@ test('настоящий выход ждёт SDK, защищён от повто
   assert.deepEqual(store.getState().user, expectedProfile)
   assert.equal(await store.getState().logout(), false)
   assert.equal(await store.getState().signInWithGoogle(), false)
+  assert.equal(await store.getState().signInWithGitHub(), false)
   assert.equal(service.signOutCalls, 1)
+  assert.equal(service.githubCalls, 0)
   signOut.resolve()
   assert.equal(await logout, true)
   assert.equal(store.getState().pendingAction, null)
@@ -441,4 +453,131 @@ test('деморегистрация не подменяет настоящую 
   store.getState().clearError()
   assert.equal(storage.writes, writesAfterClear)
   cleanup()
+})
+
+test('GitHub запускается сразу, блокирует Google и выход, а профиль поступает только от observer', async () => {
+  const { store, service, messages, storage } = fixture()
+  const cleanup = store.getState().initializeAuth()
+  service.emit(null)
+  const github = deferred()
+  service.githubResult = () => github.promise
+  const signIn = store.getState().signInWithGitHub()
+  assert.equal(service.githubCalls, 1)
+  assert.equal(store.getState().pendingAction, 'github')
+  assert.equal(await store.getState().signInWithGoogle(), false)
+  assert.equal(await store.getState().signInWithGitHub(), false)
+  assert.equal(await store.getState().logout(), false)
+  store.getState().completeDemoRegistration()
+  assert.equal(service.googleCalls, 0)
+  assert.equal(service.signOutCalls, 0)
+  assert.equal(service.githubCalls, 1)
+  assert.equal(store.getState().demoRegistered, false)
+
+  github.resolve({ user: firebaseUser, credential: { accessToken: 'не сохранять токен GitHub' } })
+  assert.equal(await signIn, true)
+  assert.equal(store.getState().user, null)
+  assert.equal(store.getState().pendingAction, null)
+  service.emit(firebaseUser)
+  assert.deepEqual(store.getState().user, expectedProfile)
+  assert.deepEqual(messages, [[githubSuccessMessage]])
+  assert.deepEqual(JSON.parse(storage.getItem(storageKey)), {
+    state: { demoRegistered: false }, version: 1,
+  })
+
+  assert.equal(await store.getState().logout(), true)
+  assert.equal(service.signOutCalls, 1)
+  assert.equal(store.getState().user, null)
+  assert.deepEqual(messages, [[githubSuccessMessage], [firebaseLogoutMessage]])
+  cleanup()
+})
+
+test('отмена GitHub сохраняет демосессию, повторный успешный вход заменяет её настоящей', async () => {
+  const { store, service, messages, warnings } = fixture()
+  const cleanup = store.getState().initializeAuth()
+  service.emit(null)
+  store.getState().completeDemoRegistration()
+  messages.length = 0
+  service.githubResult = () => Promise.reject({
+    code: 'auth/popup-closed-by-user', email: 'private@example.com', accessToken: 'secret',
+  })
+  assert.equal(await store.getState().signInWithGitHub(), false)
+  assert.equal(store.getState().demoRegistered, true)
+  assert.equal(store.getState().user, null)
+  assert.equal(store.getState().pendingAction, null)
+  assert.match(store.getState().error, /Вход через GitHub отменён/)
+  assert.deepEqual(messages, [])
+  assert.deepEqual(warnings, [['[auth:github] Вход не завершён.', 'auth/popup-closed-by-user']])
+
+  service.githubResult = () => Promise.resolve()
+  assert.equal(await store.getState().signInWithGitHub(), true)
+  service.emit(firebaseUser)
+  assert.equal(store.getState().demoRegistered, false)
+  assert.deepEqual(store.getState().user, expectedProfile)
+  assert.equal(store.getState().error, null)
+  assert.deepEqual(messages, [[githubSuccessMessage]])
+  cleanup()
+})
+
+test('ошибки GitHub называют верного провайдера, сохраняют демосессию и не связывают аккаунты', async () => {
+  const cases = [
+    ['auth/popup-closed-by-user', /Вход через GitHub отменён/],
+    ['auth/cancelled-popup-request', /Вход через GitHub отменён/],
+    ['auth/user-cancelled', /Вход через GitHub отменён/],
+    ['auth/popup-blocked', /заблокировал окно GitHub/],
+    ['auth/unauthorized-domain', /Вход через GitHub недоступен/],
+    ['auth/operation-not-allowed', /Вход через GitHub сейчас недоступен/],
+    ['auth/network-request-failed', /подключение к интернету/],
+    ['auth/account-exists-with-different-credential', /Используйте первоначальный способ входа/],
+    ['auth/unknown-error', /Не удалось войти через GitHub/],
+  ]
+  for (const [code, message] of cases) {
+    const { store, service, messages, warnings, storage } = fixture()
+    store.getState().completeDemoRegistration()
+    messages.length = 0
+    service.githubResult = () => Promise.reject({
+      code, email: 'private@example.com', credential: { accessToken: 'secret' },
+    })
+    assert.equal(await store.getState().signInWithGitHub(), false)
+    assert.equal(store.getState().pendingAction, null)
+    assert.equal(store.getState().user, null)
+    assert.equal(store.getState().demoRegistered, true)
+    assert.match(store.getState().error, message)
+    assert.doesNotMatch(store.getState().error, /Google/)
+    assert.equal(service.githubCalls, 1)
+    assert.equal(service.googleCalls, 0)
+    assert.equal(service.signOutCalls, 0)
+    assert.deepEqual(messages, [])
+    assert.deepEqual(warnings, [['[auth:github] Вход не завершён.', code]])
+    assert.deepEqual(JSON.parse(storage.getItem(storageKey)).state, { demoRegistered: true })
+  }
+})
+
+test('GitHub-профиль с закрытой почтой восстанавливается после обновления через SDK без токенов', async () => {
+  const storage = memoryStorage()
+  const githubUser = {
+    uid: 'github-user-1', displayName: 'Анна', email: null,
+    photoURL: 'https://avatars.githubusercontent.com/u/1',
+    refreshToken: 'не сохранять', providerData: [{ providerId: 'github.com' }],
+  }
+  const expectedGitHubProfile = {
+    uid: githubUser.uid, displayName: githubUser.displayName,
+    email: null, photoURL: githubUser.photoURL,
+  }
+  const first = fixture({ storage })
+  const firstCleanup = first.store.getState().initializeAuth()
+  first.service.emit(null)
+  assert.equal(await first.store.getState().signInWithGitHub(), true)
+  first.service.emit(githubUser)
+  assert.deepEqual(first.store.getState().user, expectedGitHubProfile)
+  const restored = fixture({ storage })
+  assert.equal(restored.store.getState().user, null)
+  assert.equal(restored.store.getState().authReady, false)
+  const restoredCleanup = restored.store.getState().initializeAuth()
+  restored.service.emit(githubUser)
+  assert.equal(restored.store.getState().authReady, true)
+  assert.deepEqual(restored.store.getState().user, expectedGitHubProfile)
+  assert.deepEqual(restored.messages, [])
+  assert.deepEqual(JSON.parse(storage.getItem(storageKey)).state, { demoRegistered: false })
+  firstCleanup()
+  restoredCleanup()
 })

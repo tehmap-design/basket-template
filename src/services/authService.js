@@ -1,4 +1,4 @@
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth'
+import { getAuth, GithubAuthProvider, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth'
 import { getFirebaseApp } from '../firebase.js'
 
 /**
@@ -13,6 +13,12 @@ export const firebaseAuthService = {
     const provider = new GoogleAuthProvider()
     // Выбор аккаунта остаётся у посетителя; почта владельца проекта не ограничивает доступ.
     provider.setCustomParameters({ prompt: 'select_account' })
+    return signInWithPopup(getAuth(getFirebaseApp()), provider)
+  },
+
+  signInWithGitHub: () => {
+    // Для входа достаточно стандартного профиля: доступ к репозиториям не запрашиваем.
+    const provider = new GithubAuthProvider()
     return signInWithPopup(getAuth(getFirebaseApp()), provider)
   },
 
