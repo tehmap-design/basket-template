@@ -7,6 +7,7 @@ const demoSuccessMessage = '[auth:demo] Демонстрационная рег�
 const demoLogoutMessage = '[auth:demo] Выход из демонстрационного режима выполнен.'
 const googleSuccessMessage = '[auth:google] Вход через Google выполнен успешно.'
 const githubSuccessMessage = '[auth:github] Вход через GitHub выполнен успешно.'
+const githubLinkMessage = '[auth:github] GitHub успешно связан с подтверждённым аккаунтом.'
 const firebaseLogoutMessage = '[auth:firebase] Выход из системы выполнен.'
 const firebaseUser = {
   uid: 'google-user-1', displayName: 'Анна', email: 'demo@example.com', photoURL: null,
@@ -36,10 +37,12 @@ function fakeAuthService() {
     subscriptions,
     googleCalls: 0,
     githubCalls: 0,
+    githubLinkCalls: 0,
     signOutCalls: 0,
     unsubscribeCalls: 0,
     googleResult: () => Promise.resolve({ user: firebaseUser }),
     githubResult: () => Promise.resolve({ user: firebaseUser }),
+    githubLinkResult: () => Promise.resolve({ user: firebaseUser }),
     signOutResult: () => Promise.resolve(),
     observe(onUser, onError) {
       const subscription = { onUser, onError, active: true }
@@ -61,6 +64,10 @@ function fakeAuthService() {
     signInWithGitHub() {
       this.githubCalls += 1
       return this.githubResult()
+    },
+    linkGitHub() {
+      this.githubLinkCalls += 1
+      return this.githubLinkResult()
     },
     signOut() {
       this.signOutCalls += 1
@@ -110,6 +117,8 @@ test('до восстановления сессии пользователь н
   assert.equal(store.getState().pendingAction, null)
   assert.equal(store.getState().error, null)
   assert.equal(store.getState().demoRegistered, false)
+  assert.equal(store.getState().githubLinkRequired, false)
+  assert.equal(store.getState().githubLinkConfirmed, false)
   assert.equal(storage.writes, 0)
   assert.deepEqual(messages, [])
 })
@@ -148,7 +157,8 @@ test('недоверенное хранилище не подменяет Fireba
     state: {
       demoRegistered: true, user: firebaseUser, authReady: true, pendingAction: 'logout',
       role: 'admin', logout: 'подмена', completeDemoRegistration: null, initializeAuth: null,
-      signInWithGitHub: 'подмена',
+      signInWithGitHub: 'подмена', githubLinkRequired: true, githubLinkConfirmed: true,
+      linkGitHub: 'подмена', clearGitHubLink: 'подмена',
     },
     version: 1,
   }))
@@ -159,7 +169,9 @@ test('недоверенное хранилище не подменяет Fireba
   assert.equal(state.authReady, false)
   assert.equal(state.pendingAction, null)
   assert.equal(state.role, undefined)
-  for (const name of ['logout', 'completeDemoRegistration', 'initializeAuth', 'signInWithGoogle', 'signInWithGitHub']) {
+  assert.equal(state.githubLinkRequired, false)
+  assert.equal(state.githubLinkConfirmed, false)
+  for (const name of ['logout', 'completeDemoRegistration', 'initializeAuth', 'signInWithGoogle', 'signInWithGitHub', 'linkGitHub', 'clearGitHubLink']) {
     assert.equal(typeof state[name], 'function')
   }
   assert.equal(storage.writes, 0)
@@ -302,6 +314,7 @@ test('ошибка наблюдателя и синхронная ошибка S
     if (!synchronous) service.subscriptions[0].onError(error)
     assert.equal(store.getState().authReady, true)
     assert.equal(store.getState().user, null)
+    assert.equal(store.getState().githubLinkRequired, false)
     assert.match(store.getState().error, /подключение к интернету/)
     assert.deepEqual(warnings, [[
       '[auth:firebase] Не удалось восстановить сессию.', 'auth/network-request-failed',
@@ -546,6 +559,8 @@ test('ошибки GitHub называют верного провайдера, 
     assert.equal(service.githubCalls, 1)
     assert.equal(service.googleCalls, 0)
     assert.equal(service.signOutCalls, 0)
+    assert.equal(service.githubLinkCalls, 0)
+    assert.equal(store.getState().githubLinkRequired, code === 'auth/account-exists-with-different-credential')
     assert.deepEqual(messages, [])
     assert.deepEqual(warnings, [['[auth:github] Вход не завершён.', code]])
     assert.deepEqual(JSON.parse(storage.getItem(storageKey)).state, { demoRegistered: true })
@@ -580,4 +595,247 @@ test('GitHub-профиль с закрытой почтой восстанав�
   assert.deepEqual(JSON.parse(storage.getItem(storageKey)).state, { demoRegistered: false })
   firstCleanup()
   restoredCleanup()
+})
+
+async function requestGitHubLink({ store, service }) {
+  service.githubResult = () => Promise.reject({
+    code: 'auth/account-exists-with-different-credential',
+    email: 'private@example.com', credential: { accessToken: 'не сохранять' },
+  })
+  assert.equal(await store.getState().signInWithGitHub(), false)
+  assert.equal(store.getState().githubLinkRequired, true)
+}
+
+test('конфликт GitHub только предлагает связывание, Google и observer не запускают второй popup', async () => {
+  const context = fixture()
+  const { store, service, storage } = context
+  const cleanup = store.getState().initializeAuth()
+  service.emit(null)
+  await requestGitHubLink(context)
+  assert.equal(service.githubLinkCalls, 0)
+  assert.equal(await store.getState().linkGitHub(), false)
+  assert.match(store.getState().error, /Сначала подтвердите вход через Google/)
+  assert.equal(await store.getState().signInWithGoogle(), true)
+  assert.equal(store.getState().githubLinkRequired, true)
+  assert.equal(store.getState().user, null)
+  assert.equal(await store.getState().linkGitHub(), false)
+  assert.equal(store.getState().githubLinkConfirmed, false)
+  service.emit(firebaseUser)
+  assert.equal(store.getState().githubLinkConfirmed, true)
+  assert.equal(service.githubLinkCalls, 0)
+  assert.deepEqual(store.getState().user, expectedProfile)
+  assert.deepEqual(JSON.parse(storage.getItem(storageKey)), {
+    state: { demoRegistered: false }, version: 1,
+  })
+  cleanup()
+})
+
+test('восстановленная сессия и совпадение почты не заменяют явное подтверждение Google', async () => {
+  const context = fixture()
+  const { store, service } = context
+  const cleanup = store.getState().initializeAuth()
+  service.emit(firebaseUser)
+  assert.equal(await store.getState().linkGitHub(), false)
+  await requestGitHubLink(context)
+  assert.equal(await store.getState().linkGitHub(), false)
+  assert.equal(service.githubLinkCalls, 0)
+  service.googleResult = () => Promise.reject({ code: 'auth/popup-closed-by-user' })
+  assert.equal(await store.getState().signInWithGoogle(), false)
+  assert.equal(await store.getState().linkGitHub(), false)
+  assert.equal(store.getState().githubLinkRequired, true)
+  assert.deepEqual(store.getState().user, expectedProfile)
+  assert.equal(service.githubLinkCalls, 0)
+  cleanup()
+})
+
+test('только явный linkGitHub связывает аккаунт, блокирует параллельные действия и не подменяет профиль', async () => {
+  const context = fixture()
+  const { store, service, messages, storage } = context
+  const cleanup = store.getState().initializeAuth()
+  service.emit(null)
+  await requestGitHubLink(context)
+  assert.equal(await store.getState().signInWithGoogle(), true)
+  service.emit(firebaseUser)
+  const confirmedProfile = store.getState().user
+  assert.equal(store.getState().githubLinkConfirmed, true)
+  const linking = deferred()
+  service.githubLinkResult = () => linking.promise
+  const link = store.getState().linkGitHub()
+  assert.equal(service.githubLinkCalls, 1)
+  assert.equal(store.getState().pendingAction, 'link-github')
+  assert.equal(await store.getState().linkGitHub(), false)
+  assert.equal(await store.getState().signInWithGoogle(), false)
+  assert.equal(await store.getState().signInWithGitHub(), false)
+  assert.equal(await store.getState().logout(), false)
+  assert.equal(service.googleCalls, 1)
+  assert.equal(service.githubCalls, 1)
+  assert.equal(service.signOutCalls, 0)
+
+  linking.resolve({ user: { uid: 'не переносить из результата' }, credential: { accessToken: 'secret' } })
+  assert.equal(await link, true)
+  assert.equal(store.getState().user, confirmedProfile)
+  assert.equal(store.getState().pendingAction, null)
+  assert.equal(store.getState().githubLinkRequired, false)
+  assert.equal(store.getState().githubLinkConfirmed, false)
+  assert.equal(store.getState().error, null)
+  assert.deepEqual(messages, [[googleSuccessMessage], [githubLinkMessage]])
+  assert.deepEqual(JSON.parse(storage.getItem(storageKey)).state, { demoRegistered: false })
+  assert.equal(await store.getState().linkGitHub(), false)
+  assert.equal(service.githubLinkCalls, 1)
+  cleanup()
+})
+
+test('ошибка или отмена связывания сохраняет Google-сессию и позволяет повторить отдельным действием', async () => {
+  const cases = [
+    ['auth/popup-closed-by-user', /Связывание с GitHub отменено/],
+    ['auth/cancelled-popup-request', /Связывание с GitHub отменено/],
+    ['auth/credential-already-in-use', /уже связан с другим пользователем/],
+    ['auth/network-request-failed', /подключение к интернету/],
+    ['auth/user-signed-out', /подтвердите вход через Google ещё раз/],
+    ['auth/unknown-error', /Не удалось связать GitHub/],
+  ]
+  for (const [code, message] of cases) {
+    const context = fixture()
+    const { store, service, messages, warnings } = context
+    const cleanup = store.getState().initializeAuth()
+    service.emit(null)
+    await requestGitHubLink(context)
+    assert.equal(await store.getState().signInWithGoogle(), true)
+    service.emit(firebaseUser)
+    const confirmedProfile = store.getState().user
+    messages.length = 0
+    warnings.length = 0
+    service.githubLinkResult = () => Promise.reject({ code, email: 'private@example.com', accessToken: 'secret' })
+    assert.equal(await store.getState().linkGitHub(), false)
+    assert.equal(store.getState().githubLinkRequired, true)
+    assert.equal(store.getState().pendingAction, null)
+    assert.equal(store.getState().user, confirmedProfile)
+    assert.match(store.getState().error, message)
+    assert.deepEqual(messages, [])
+    assert.deepEqual(warnings, [['[auth:github] Связывание не завершено.', code]])
+    if (code === 'auth/user-signed-out') {
+      assert.equal(store.getState().githubLinkConfirmed, false)
+      assert.equal(await store.getState().linkGitHub(), false)
+      assert.equal(service.githubLinkCalls, 1)
+      assert.equal(await store.getState().signInWithGoogle(), true)
+      assert.deepEqual(messages, [[googleSuccessMessage]])
+      messages.length = 0
+    }
+    assert.equal(store.getState().githubLinkConfirmed, true)
+    service.githubLinkResult = () => Promise.resolve()
+    assert.equal(await store.getState().linkGitHub(), true)
+    assert.equal(service.githubLinkCalls, 2)
+    assert.equal(store.getState().githubLinkRequired, false)
+    assert.deepEqual(messages, [[githubLinkMessage]])
+    cleanup()
+  }
+})
+
+test('смена UID отменяет подтверждение Google даже при совпадающем адресе почты', async () => {
+  const context = fixture()
+  const { store, service } = context
+  const cleanup = store.getState().initializeAuth()
+  service.emit(null)
+  await requestGitHubLink(context)
+  assert.equal(await store.getState().signInWithGoogle(), true)
+  service.emit(firebaseUser)
+  assert.equal(store.getState().githubLinkConfirmed, true)
+  service.emit({ ...firebaseUser, uid: 'другой-пользователь' })
+  assert.equal(store.getState().githubLinkConfirmed, false)
+  assert.equal(await store.getState().linkGitHub(), false)
+  assert.equal(service.githubLinkCalls, 0)
+  assert.equal(store.getState().githubLinkRequired, true)
+  assert.match(store.getState().error, /Сначала подтвердите вход через Google/)
+  service.emit(firebaseUser)
+  assert.equal(store.getState().githubLinkConfirmed, false)
+  assert.equal(await store.getState().linkGitHub(), false)
+  assert.equal(service.githubLinkCalls, 0)
+  cleanup()
+})
+
+test('закрытие сценария стирает запрос и подтверждение, не меняя существующий аккаунт', async () => {
+  const context = fixture()
+  const { store, service } = context
+  const cleanup = store.getState().initializeAuth()
+  service.emit(null)
+  await requestGitHubLink(context)
+  assert.equal(await store.getState().signInWithGoogle(), true)
+  service.emit(firebaseUser)
+  const confirmedProfile = store.getState().user
+  store.getState().clearGitHubLink()
+  assert.equal(store.getState().githubLinkRequired, false)
+  assert.equal(store.getState().githubLinkConfirmed, false)
+  assert.equal(store.getState().error, null)
+  assert.equal(store.getState().user, confirmedProfile)
+  assert.equal(await store.getState().linkGitHub(), false)
+  await requestGitHubLink(context)
+  assert.equal(await store.getState().linkGitHub(), false)
+  assert.equal(service.githubLinkCalls, 0)
+  cleanup()
+})
+
+test('запрос связывания не переживает обновление страницы, успешный выход тоже его сбрасывает', async () => {
+  const context = fixture()
+  const { store, service, storage } = context
+  const cleanup = store.getState().initializeAuth()
+  service.emit(null)
+  await requestGitHubLink(context)
+  const guestReload = fixture({ storage })
+  assert.equal(guestReload.store.getState().githubLinkRequired, false)
+  assert.equal(guestReload.store.getState().githubLinkConfirmed, false)
+  assert.equal(await guestReload.store.getState().linkGitHub(), false)
+  assert.equal(await store.getState().signInWithGoogle(), true)
+  service.emit(firebaseUser)
+  const restored = fixture({ storage })
+  const restoredCleanup = restored.store.getState().initializeAuth()
+  restored.service.emit(firebaseUser)
+  assert.equal(restored.store.getState().githubLinkRequired, false)
+  assert.equal(restored.store.getState().githubLinkConfirmed, false)
+  assert.equal(await restored.store.getState().linkGitHub(), false)
+  assert.equal(restored.service.githubLinkCalls, 0)
+  assert.equal(await store.getState().logout(), true)
+  assert.equal(store.getState().githubLinkRequired, false)
+  assert.equal(store.getState().githubLinkConfirmed, false)
+  assert.equal(store.getState().user, null)
+  assert.equal(await store.getState().linkGitHub(), false)
+  assert.deepEqual(JSON.parse(storage.getItem(storageKey)), {
+    state: { demoRegistered: false }, version: 1,
+  })
+  cleanup()
+  restoredCleanup()
+})
+
+test('requires-recent-login возвращает UI к подтверждению Google, сохраняя сессию и запрос связывания', async () => {
+  const context = fixture()
+  const { store, service } = context
+  const cleanup = store.getState().initializeAuth()
+  service.emit(null)
+  await requestGitHubLink(context)
+  assert.equal(await store.getState().signInWithGoogle(), true)
+  service.emit(firebaseUser)
+  const confirmedProfile = store.getState().user
+  assert.equal(store.getState().githubLinkConfirmed, true)
+  service.githubLinkResult = () => Promise.reject({ code: 'auth/requires-recent-login' })
+  assert.equal(await store.getState().linkGitHub(), false)
+  assert.equal(store.getState().githubLinkConfirmed, false)
+  assert.equal(store.getState().githubLinkRequired, true)
+  assert.equal(store.getState().user, confirmedProfile)
+  assert.match(store.getState().error, /подтвердите вход через Google ещё раз/)
+  assert.equal(await store.getState().linkGitHub(), false)
+  assert.equal(service.githubLinkCalls, 1)
+
+  service.googleResult = () => Promise.reject({ code: 'auth/popup-closed-by-user' })
+  assert.equal(await store.getState().signInWithGoogle(), false)
+  assert.equal(store.getState().githubLinkConfirmed, false)
+  assert.equal(await store.getState().linkGitHub(), false)
+  service.googleResult = () => Promise.resolve({ user: firebaseUser })
+  assert.equal(await store.getState().signInWithGoogle(), true)
+  assert.equal(store.getState().githubLinkConfirmed, true)
+  assert.equal(service.githubLinkCalls, 1)
+  service.githubLinkResult = () => Promise.resolve()
+  assert.equal(await store.getState().linkGitHub(), true)
+  assert.equal(service.githubLinkCalls, 2)
+  assert.equal(store.getState().githubLinkConfirmed, false)
+  assert.equal(store.getState().githubLinkRequired, false)
+  cleanup()
 })

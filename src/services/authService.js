@@ -1,4 +1,4 @@
-import { getAuth, GithubAuthProvider, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth'
+import { getAuth, GithubAuthProvider, GoogleAuthProvider, linkWithPopup, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth'
 import { getFirebaseApp } from '../firebase.js'
 
 /**
@@ -20,6 +20,18 @@ export const firebaseAuthService = {
     // Для входа достаточно стандартного профиля: доступ к репозиториям не запрашиваем.
     const provider = new GithubAuthProvider()
     return signInWithPopup(getAuth(getFirebaseApp()), provider)
+  },
+
+  linkGitHub: () => {
+    const user = getAuth(getFirebaseApp()).currentUser
+    if (!user) {
+      // Не вызываем popup без подтверждённой сессии и не возвращаем данные пользователя в ошибке.
+      throw Object.assign(new Error('Для связывания GitHub сначала подтвердите вход через Google.'), {
+        code: 'auth/user-signed-out',
+      })
+    }
+    // Связывание вызывается отдельным действием пользователя; прошлые OAuth credentials не нужны.
+    return linkWithPopup(user, new GithubAuthProvider())
   },
 
   signOut: () => signOut(getAuth(getFirebaseApp())),

@@ -53,6 +53,8 @@
 .auth-modal-provider:hover { background: #f5eefc; }
 .auth-modal-provider svg { flex: 0 0 20px; }
 .auth-modal-provider-error { margin-top: 12px; }
+.auth-modal-link-notice { margin: 0 0 18px; padding: 14px; border: 1px solid #e8def1; border-radius: 10px; background: #f5eefc; color: #281e37; font-size: .9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.auth-modal-link-cancel { min-height: 44px; padding: 10px 16px; border: 0; border-radius: 10px; font: inherit; font-weight: 650; }
 .auth-modal-divider { display: flex; align-items: center; gap: 12px; margin: 24px 0 16px; color: #63576d; font-size: .8rem; }
 .auth-modal-divider::before,
 .auth-modal-divider::after { content: ''; flex: 1; height: 1px; background: #e8def1; }
